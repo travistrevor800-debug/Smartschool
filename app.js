@@ -1572,10 +1572,7 @@ function renderResultsPage() {
       const valid=ranked.filter(x=>x.mean!==null);
       if(!ranked.length){host.innerHTML='<p class="empty-state">No recorded marks for this class, term and academic year.</p>';return;}
       let previous=null,rank=0;
-      const rowsHtml=ranked.map((entry,index)=>{
-        if(entry.mean!==previous){rank=index+1;previous=entry.mean;}
-        return '<tr><td>'+rank+'</td><td>'+escapeHTML(entry.student.admission)+'</td><td>'+escapeHTML(entry.student.name)+'</td><td>'+entry.mean===null?'<td>X</td>':'<td>'+entry.mean.toFixed(2)+'%</td>';
-      });
+      previous=null;rank=0;
       const body=ranked.map((entry,index)=>{
         if(entry.mean!==previous){rank=index+1;previous=entry.mean;}
         return '<tr><td>'+rank+'</td><td>'+escapeHTML(entry.student.admission)+'</td><td>'+escapeHTML(entry.student.name)+'</td><td>'+(entry.mean===null?'X':entry.mean.toFixed(2)+'%')+'</td><td><strong>'+escapeHTML(entry.grade)+'</strong></td><td>'+(entry.points===null?'—':entry.points)+'</td><td>'+entry.subjects+'</td><td>'+(entry.test?'<span class="merit-test-label">TEST</span>':'Official')+'</td></tr>';
