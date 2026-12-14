@@ -112,10 +112,11 @@ function letterGrade(marks, studentOrClass) {
 }
 
 function isCbeClass(studentOrClass) {
+  const value = String(studentOrClass?.className || studentOrClass?.name || studentOrClass || "").toLowerCase();
+  if (/\bform\s*[1-4]\b/.test(value)) return false;
+  if (/\bgrade\s*(10|11|12)\b|senior school|junior school/.test(value)) return true;
   const grade = Number(studentOrClass?.grade ?? studentOrClass?.classGrade);
-  if ([10, 11, 12].includes(grade)) return true;
-  const value = String(studentOrClass?.className || studentOrClass || "").toLowerCase();
-  return /grade\s*(10|11|12)|senior school|junior school/.test(value);
+  return [10, 11, 12].includes(grade);
 }
 function generatedSubjectRemark(score, cbe=false) {
   if (cbe) {
