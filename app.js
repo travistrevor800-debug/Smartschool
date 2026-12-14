@@ -1388,7 +1388,7 @@ async function renderGradeEntryPage() {
   contentPage.innerHTML='<div class="page-header"><div><h2>Enter Marks</h2><p>Results can only be entered during the administrator-approved period. The server locks each register at its deadline.</p></div></div>'+
     '<div class="grade-entry-controls panel"><label>Term<select id="gradeTerm">'+terms.map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
     '<label>Academic year<input id="gradeYear" type="number" min="2000" max="2100" value="'+new Date().getFullYear()+'"></label>'+
-    '<label>Assessment type<select id="gradeAssessment">'+assessments.map(x=>'<option value="'+x+'">'+x.toUpperCase()+'</option>').join("")+'</select></label></div>'+
+    '<label>Assessment type<select id="gradeAssessment">'+assessments.map(x=>'<option value="'+x+'">'+x.toUpperCase()+'</option>').join("")+'</select></label>'+(isAdmin?'<label class="inline-check"><input id="gradeTestData" type="checkbox"> Mark saved scores as test data</label>':'')+'</div>'+
     (isAdmin?'<div class="panel"><h3>Set results-entry period</h3><p>Choose a class and subject, then set when teachers may enter or amend marks. After the closing time, missing marks remain X and the register locks.</p><div class="grade-entry-controls"><label>Class and subject<select id="windowPair">'+pairs.map((p,i)=>'<option value="'+i+'">'+escapeHTML(p.className+' · '+p.subjectName)+'</option>').join("")+'</select></label><label>Opens at<input id="windowOpens" type="datetime-local"></label><label>Closes at<input id="windowCloses" type="datetime-local"></label><button type="button" class="primary-button" id="saveResultWindow">Save entry period</button></div></div>':'')+
     '<div class="grade-assignment-grid">'+pairs.map(p=>'<button type="button" class="grade-assignment-card" data-grade-class="'+escapeHTML(p.classId)+'" data-grade-subject="'+escapeHTML(p.subjectId)+'"><strong>'+escapeHTML(p.className)+'</strong><span>'+escapeHTML(p.subjectName)+'</span><small>Open class register →</small></button>').join("")+'</div><div id="gradeRegister"></div>';
   const register=document.getElementById("gradeRegister");
@@ -1429,7 +1429,7 @@ async function renderGradeEntryPage() {
         if(raw==="")continue;
         const score=Number(raw);
         if(!Number.isFinite(score)||score<0||score>100){alert("Marks must be between 0 and 100. Check "+student.name+".");input?.focus();return;}
-        payload.push({student_id:student.id,subject_id:pair.subjectId,term:currentTerm,academic_year:currentYear,assessment_type:currentAssessment,score,teacher_comment:comment||generatedSubjectRemark(score,isCbeClass(student)),recorded_by:currentUser.id});
+        payload.push({student_id:student.id,subject_id:pair.subjectId,term:currentTerm,academic_year:currentYear,assessment_type:currentAssessment,score,teacher_comment:comment||generatedSubjectRemark(score,isCbeClass(student)),recorded_by:currentUser.id,is_test_data:isAdmin&&document.getElementById("gradeTestData")?.checked===true});
       }
       if(!payload.length){alert("Enter at least one mark before saving.");return;}
       button.disabled=true;button.textContent="Saving…";
