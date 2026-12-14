@@ -482,3 +482,168 @@ tbody tr:hover { background: #f8f9fc; }
 .exam-create-form>label{display:grid;gap:7px;margin:12px 0}.exam-create-form textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit}
 .exam-publish-choice{display:flex!important;align-items:center;gap:8px}
 @media(max-width:600px){.secure-exam-overlay{padding:0}.secure-exam-panel{height:100dvh;border-radius:0}.secure-exam-header{padding:12px}.secure-exam-rules{font-size:.78rem}.secure-exam-footer{align-items:stretch;flex-direction:column}.secure-exam-footer button{width:100%}}
+
+
+/* Individual student report card: single-page landscape print layout */
+@page {
+  size: A4 landscape;
+  margin: 5mm;
+}
+@media print {
+  html, body {
+    width: 287mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .sidebar, .topbar, .report-controls, .results-heading,
+  .panel:not(.report-controls), .report-comment-editor {
+    display: none !important;
+  }
+  .main-content, .page-section, #contentPage {
+    display: block !important;
+    width: 287mm !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  #reportCardOutput {
+    display: block !important;
+    width: 287mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .report-card {
+    box-sizing: border-box !important;
+    width: 287mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 3.5mm !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: #17233d !important;
+    background: #fff !important;
+    font-size: 7.5pt !important;
+    line-height: 1.12 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .report-school-header {
+    gap: 4mm !important;
+    padding: 1mm 0 2.5mm !important;
+    border-bottom-width: 1.5mm !important;
+  }
+  .report-school-crest {
+    font-size: 23pt !important;
+    padding: 1.5mm !important;
+  }
+  .report-school-header h2 {
+    font-size: 14pt !important;
+    margin: 0 !important;
+  }
+  .report-school-header p {
+    margin: 1mm 0 !important;
+    font-size: 8pt !important;
+  }
+  .report-student {
+    grid-template-columns: 23mm 57mm minmax(0, 1fr) !important;
+    gap: 3mm !important;
+    padding: 2.5mm 0 !important;
+  }
+  .report-photo {
+    width: 21mm !important;
+    height: 26mm !important;
+  }
+  .report-student-details h3 {
+    font-size: 9pt !important;
+    margin: 0 0 1.5mm !important;
+  }
+  .report-student-details p {
+    margin: .7mm 0 !important;
+    font-size: 7.5pt !important;
+  }
+  .report-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 1.2mm !important;
+  }
+  .report-summary div {
+    padding: 1.4mm !important;
+    border-radius: 1mm !important;
+  }
+  .report-summary small {
+    font-size: 6.2pt !important;
+    line-height: 1.05 !important;
+  }
+  .report-summary strong {
+    font-size: 9pt !important;
+    margin-top: .5mm !important;
+  }
+  .report-section-title {
+    font-size: 7.5pt !important;
+    padding: 1.2mm 0 !important;
+    margin: 2mm 0 1mm !important;
+    border-bottom-width: .5mm !important;
+  }
+  .table-wrapper.report-table-wrap {
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  .report-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    font-size: 6.8pt !important;
+    line-height: 1.08 !important;
+  }
+  .report-table th, .report-table td {
+    padding: 1.1mm 1.4mm !important;
+    overflow-wrap: anywhere !important;
+    vertical-align: middle !important;
+  }
+  .report-table th:first-child, .report-table td:first-child { width: 22% !important; }
+  .report-table th:nth-child(2), .report-table td:nth-child(2) { width: 9% !important; }
+  .report-table th:nth-child(3), .report-table td:nth-child(3) { width: 8% !important; }
+  .report-table th:nth-child(4), .report-table td:nth-child(4) { width: 10% !important; }
+  .report-table th:nth-child(5), .report-table td:nth-child(5) { width: 51% !important; }
+  .report-lower-grid {
+    grid-template-columns: 1.05fr 1fr !important;
+    gap: 4mm !important;
+    margin-top: 1.5mm !important;
+  }
+  .report-bar-row {
+    grid-template-columns: 28mm 1fr 10mm !important;
+    gap: 1.5mm !important;
+    margin: .8mm 0 !important;
+    font-size: 6.5pt !important;
+    line-height: 1.05 !important;
+  }
+  .report-bar-row > div { height: 2mm !important; }
+  .report-remarks p {
+    margin: 1mm 0 1.5mm !important;
+    font-size: 7pt !important;
+    line-height: 1.13 !important;
+    overflow-wrap: anywhere !important;
+  }
+  .report-footer {
+    display: flex !important;
+    gap: 4mm !important;
+    margin-top: 2mm !important;
+    padding-top: 1.5mm !important;
+    font-size: 6.8pt !important;
+    line-height: 1.15 !important;
+  }
+  .report-signature {
+    line-height: 1.6 !important;
+    white-space: nowrap !important;
+  }
+  .report-card * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
