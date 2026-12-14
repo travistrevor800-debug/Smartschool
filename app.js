@@ -48,9 +48,10 @@ const sb = window.supabase.createClient(
   window.SUPABASE_PUBLISHABLE_KEY
 );
 
-function toUiRole(dbRole) {
-  return dbRole === "class_teacher" ? "teacher" : dbRole;
-}
+function toUiRole(dbRole){return dbRole||"student";}
+function assignedClassIds(){if(!currentUser)return new Set();if(currentUser.role==="admin")return new Set(classRecords.map(c=>c.id));if(currentUser.role==="class_teacher")return new Set(classRecords.filter(c=>c.class_teacher_id===currentUser.id).map(c=>c.id));if(currentUser.role==="teacher")return new Set(teachingAssignments.filter(a=>a.teacher_id===currentUser.id).map(a=>a.class_id));return new Set();}
+function teacherCanAccessPair(cid,sid){if(!currentUser)return false;if(currentUser.role==="admin")return true;if(currentUser.role==="class_teacher")return assignedClassIds().has(cid);return currentUser.role==="teacher"&&teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.class_id===cid&&a.subject_id===sid);}
+function restrictStaffDataToAssignments(){if(!currentUser||!["teacher","class_teacher"].includes(currentUser.role))return;const ids=assignedClassIds(),allowed=(cid,sid)=>currentUser.role==="class_teacher"?ids.has(cid):teacherCanAccessPair(cid,sid);classRecords=classRecords.filter(x=>ids.has(x.id));classes=classRecords.map(x=>x.name);students=students.filter(x=>ids.has(x.classId));results=results.filter(x=>allowed(x.classId,x.subjectId));attendanceRecords=attendanceRecords.filter(x=>ids.has(x.classId));lessons=lessons.filter(x=>allowed(x.classId,x.subjectId));revisionMaterials=revisionMaterials.filter(x=>allowed(x.classId,x.subjectId));competitions=competitions.filter(x=>allowed(x.classId,x.subjectId));assignments=assignments.filter(x=>allowed(x.classId,x.subjectId));}
 
 function letterGrade(marks) {
   if (marks >= 80) return "A";
@@ -66,11 +67,11 @@ function cap(text) {
 
 async function loadSchoolData(role) {
 
-  const staff = role === "admin" || role === "teacher";
+  const staff = ["admin","teacher","class_teacher"].includes(role);
 
   const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching] = await Promise.all([
     sb.from("students").select("id, admission_no, full_name, class_id, classes(name, grade, stream)"),
-    sb.from("classes").select("id, name, grade, stream").order("grade").order("name"),
+    sb.from("classes").select("id, name, grade, stream, class_teacher_id").order("grade").order("name"),
     sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
     sb.from("assignments").select("title, due_at, classes(name), subjects(name)"),
     sb.from("announcements").select("id, title, body, audience, created_by, created_at").order("created_at", { ascending: false }),
@@ -116,12 +117,12 @@ async function loadSchoolData(role) {
   teachingAssignments = teaching.data || [];
   studentDocuments = docs.data || [];
   reportCardComments = comments.data || [];
-  lessons = (les.data || []).map(r => ({id:r.id,title:r.title,videoUrl:r.video_url||"",scheduledAt:r.scheduled_at||"",durationMinutes:r.duration_minutes||30,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
-  revisionMaterials = (materials.data || []).map(r => ({id:r.id,title:r.title,fileUrl:r.file_url||"",content:r.content||"",className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
-  competitions = (contests.data || []).map(r => ({id:r.id,title:r.title,startsAt:r.starts_at,duration:r.duration_minutes,published:!!r.is_published,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
+  lessons = (les.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,videoUrl:r.video_url||"",scheduledAt:r.scheduled_at||"",durationMinutes:r.duration_minutes||30,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
+  revisionMaterials = (materials.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,fileUrl:r.file_url||"",content:r.content||"",className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
+  competitions = (contests.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,startsAt:r.starts_at,duration:r.duration_minutes,published:!!r.is_published,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
 
   assignments = asg.data.map(x => ({
-    title: x.title,
+    title: x.title, classId:x.class_id, subjectId:x.subject_id,
     subject: x.subjects ? x.subjects.name : "",
     className: x.classes ? x.classes.name : "",
     dueDate: x.due_at ? x.due_at.split("T")[0] : ""
@@ -166,11 +167,8 @@ async function loadSchoolData(role) {
     className: r.students?.classes?.name || "Unassigned"
   }));
 
-  teachers = tch.data.map(t => ({
-    id: t.id,
-    name: t.full_name,
-    subject: ""
-  }));
+  teachers = tch.data.map(t => ({id:t.id,name:t.full_name,subject:""}));
+  restrictStaffDataToAssignments();
 }
 
 /* =========================================================
@@ -190,17 +188,8 @@ const rolePermissions = {
     "notifications"
   ],
 
-  teacher: [
-    "dashboard",
-    "students",
-    "classes",
-    "attendance",
-    "results",
-    "grade-entry",
-    "assignments",
-    "announcements",
-    "notifications"
-  ],
+  teacher: ["dashboard","students","classes","attendance","results","grade-entry","assignments","announcements","notifications","lessons","contests","examinations"],
+  class_teacher: ["dashboard","students","classes","attendance","results","assignments","announcements","notifications","lessons","contests","examinations"],
 
   parent: [
     "dashboard",
@@ -229,7 +218,7 @@ const rolePermissions = {
 
 };
 
-["student", "teacher", "admin"].forEach(role => rolePermissions[role].push("lessons", "contests", "examinations"));
+rolePermissions.student.push("lessons","contests","examinations");
 
 /* =========================================================
    PAGE INFORMATION
@@ -390,6 +379,7 @@ function roleName(role) {
   const names = {
     student: "Student",
     teacher: "Teacher",
+    class_teacher: "Class Teacher",
     parent: "Parent",
     admin: "Administrator"
   };
@@ -548,7 +538,7 @@ async function completeAuthenticatedLogin(user, loginIdentity, chosenRole) {
   }
 
   const role = toUiRole(profile.role);
-  if (role !== chosenRole) {
+  if (role !== chosenRole && !(chosenRole === "teacher" && role === "class_teacher")) {
     await sb.auth.signOut();
     throw new Error("This account is not registered as " + roleName(chosenRole) + ".");
   }
@@ -1251,7 +1241,7 @@ function renderClassRoster(classRecord) {
 
 function renderAttendancePage() {
   if (!hasPermission("attendance")) return showAccessDenied();
-  const canMark = currentUser.role === "admin" || currentUser.role === "teacher";
+  const canMark = ["admin","teacher","class_teacher"].includes(currentUser.role);
   const today = new Date().toLocaleDateString("en-CA");
   const present = students.filter(st => attendanceRecords.some(r => r.studentId === st.id && r.date === today && r.status.toLowerCase() === "present")).length;
   const absent = students.filter(st => attendanceRecords.some(r => r.studentId === st.id && r.date === today && r.status.toLowerCase() === "absent")).length;
@@ -1282,7 +1272,7 @@ function renderAttendancePage() {
   });
 }
 async function setAttendance(admission,status,dateOverride) {
-  if(!hasPermission("attendance")||!["admin","teacher"].includes(currentUser.role)){alert("Only authorised school staff can mark attendance.");return;}
+  if(!hasPermission("attendance")||!["admin","teacher","class_teacher"].includes(currentUser.role)){alert("Only authorised school staff can mark attendance.");return;}
   if(!status)return;
   const student=students.find(item=>item.admission===admission);if(!student)return;
   const date=dateOverride||new Date().toLocaleDateString("en-CA");
@@ -1300,7 +1290,7 @@ async function setAttendance(admission,status,dateOverride) {
 async function renderGradeEntryPage() {
   if (!hasPermission("grade-entry")) return showAccessDenied();
   const isTeacher = currentUser.role === "teacher";
-  const assignments = teachingAssignments.filter(a => !isTeacher || a.teacher_id === currentUser.id);
+  const assignments = teachingAssignments.filter(a => isTeacher && a.teacher_id === currentUser.id);
   const pairs = [...new Map(assignments.map(a => [a.class_id+"|"+a.subject_id, {
     classId:a.class_id, subjectId:a.subject_id,
     className:a.classes?.name||"Class", subjectName:a.subjects?.name||"Subject"
@@ -1671,7 +1661,8 @@ async function renderAssignmentsPage() {
 
     const escape = value => escapeHTML(String(value ?? ""));
     const localDate = value => value ? new Date(value).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short"}) : "No deadline";
-    const cards = (rows || []).map(item => {
+    const permittedRows = (rows || []).filter(item => role === "admin" || (role === "class_teacher" ? assignedClassIds().has(item.class_id) : role === "teacher" ? teacherCanAccessPair(item.class_id,item.subject_id) : true));
+    const cards = permittedRows.map(item => {
       const mine = submissions.find(s=>s.assignment_id===item.id && s.student_id===myStudentId);
       const related = submissions.filter(s=>s.assignment_id===item.id);
       const due = item.due_at ? new Date(item.due_at) : null;
