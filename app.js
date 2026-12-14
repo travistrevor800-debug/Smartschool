@@ -1101,51 +1101,102 @@ function renderTeachersPage() {
 function renderClassesPage() {
 
   if (!hasPermission("classes")) {
-
     showAccessDenied();
-
     return;
-
   }
 
-
   contentPage.innerHTML = `
-
     <div class="page-header">
-
       <div>
         <h2>Classes</h2>
-        <p>School classes and streams.</p>
+        <p>Select a class to view its student register.</p>
       </div>
-
     </div>
-
     <div class="dashboard-grid">
+      ${(classRecords || []).map(classRecord => {
+        const classStudents = (students || []).filter(student =>
+          String(student.classId) === String(classRecord.id)
+        );
+        return `
+          <button type="button" class="panel class-roster-card"
+            data-open-class-roster="${escapeHTML(classRecord.id)}"
+            style="text-align:left;cursor:pointer;width:100%;border:1px solid #e4eaf1">
+            <h3>🏫 ${escapeHTML(classRecord.name)}</h3>
+            <p>Students: <strong>${classStudents.length}</strong></p>
+            <span class="text-button">View class list →</span>
+          </button>
+        `;
+      }).join("") || '<div class="panel"><p>No classes are currently available to your account.</p></div>'}
+    </div>
+    <p class="muted">Only classes and student records made available to your account are displayed.</p>
+  `;
 
-      ${classes.map(className => `
+  contentPage.querySelectorAll("[data-open-class-roster]").forEach(button => {
+    button.addEventListener("click", () => {
+      const selectedClass = (classRecords || []).find(item =>
+        String(item.id) === String(button.dataset.openClassRoster)
+      );
+      if (!selectedClass) return;
+      renderClassRoster(selectedClass);
+    });
+  });
+}
 
-        <div class="panel">
+function renderClassRoster(classRecord) {
+  if (!hasPermission("classes")) {
+    showAccessDenied();
+    return;
+  }
 
-          <h3>
-            🏫 ${escapeHTML(className)}
-          </h3>
+  const roster = (students || [])
+    .filter(student => String(student.classId) === String(classRecord.id))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-          <p>
-            Students:
-            ${
-              students.filter(
-                student =>
-                  student.className === className
-              ).length
-            }
-          </p>
-
-        </div>
-
-      `).join("")}
-
+  contentPage.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h2>${escapeHTML(classRecord.name)} — Class List</h2>
+        <p>${roster.length} student(s) available in this class.</p>
+      </div>
+      <button type="button" class="secondary-button" id="backToClasses">← All classes</button>
+    </div>
+    <div class="panel">
+      <label for="classRosterSearch">Search this class</label>
+      <input id="classRosterSearch" type="search" placeholder="Search by student name or admission number">
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>No.</th><th>Admission number</th><th>Student name</th><th>Class</th></tr></thead>
+          <tbody id="classRosterRows"></tbody>
+        </table>
+      </div>
+      <p id="classRosterCount" class="muted"></p>
     </div>
   `;
+
+  const search = document.getElementById("classRosterSearch");
+  const rows = document.getElementById("classRosterRows");
+  const count = document.getElementById("classRosterCount");
+
+  const drawRoster = () => {
+    const term = search.value.trim().toLowerCase();
+    const visible = roster.filter(student =>
+      String(student.name).toLowerCase().includes(term) ||
+      String(student.admission).toLowerCase().includes(term)
+    );
+    rows.innerHTML = visible.map((student, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${escapeHTML(student.admission)}</td>
+        <td>${escapeHTML(student.name)}</td>
+        <td>${escapeHTML(classRecord.name)}</td>
+      </tr>
+    `).join("") || '<tr><td colspan="4">No students found in this class.</td></tr>';
+    count.textContent = `${visible.length} of ${roster.length} students shown`;
+  };
+
+  search.addEventListener("input", drawRoster);
+  drawRoster();
+  document.getElementById("backToClasses").addEventListener("click", renderClassesPage);
 }
 
 
