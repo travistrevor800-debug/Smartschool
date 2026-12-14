@@ -1,4 +1,4 @@
-const CACHE_NAME = "smartschool-shell-v1";
+const CACHE_NAME = "smartschool-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -46,6 +46,20 @@ self.addEventListener("fetch", event => {
         }
         return response;
       }).catch(async () => (await caches.match("/index.html")) || Response.error())
+    );
+    return;
+  }
+
+  const isVersionSensitiveAsset = /\.(?:js|css|html|webmanifest)$/.test(url.pathname) || url.pathname === "/";
+  if (isVersionSensitiveAsset) {
+    event.respondWith(
+      fetch(request).then(response => {
+        if (response.ok && response.type === "basic") {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+        }
+        return response;
+      }).catch(async () => (await caches.match(request)) || Response.error())
     );
     return;
   }
