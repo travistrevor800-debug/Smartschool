@@ -649,7 +649,8 @@ async function completeAuthenticatedLogin(user, loginIdentity, chosenRole) {
   await loadSchoolData(role);
   const isDeveloper = user.id === DEVELOPER_ACCOUNT_ID;
   const displayName = isDeveloper ? "Developer" : (profile.full_name || loginIdentity);
-  currentUser = { username: displayName, role, id: user.id, isDeveloper };
+  const linkedStudent = role === "student" ? students.find(s => String(s.admission).trim().toLowerCase() === String(loginIdentity).trim().toLowerCase()) : null;
+  currentUser = { username: displayName, role, id: user.id, isDeveloper, studentId: linkedStudent?.id || null };
   restrictStaffDataToAssignments();
 
   profileName.textContent = displayName;
@@ -1522,8 +1523,9 @@ function renderResultsPage() {
   if (!hasPermission("results")) return showAccessDenied();
   const terms = [...new Set([...results.map(r => r.term), ...resultEntryWindows.map(w => w.term)].filter(Boolean))];
   const years = [...new Set([...results.map(r => String(r.year)), ...resultEntryWindows.map(w => String(w.academic_year))].filter(Boolean))];
-  const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
-  const initialStudentId = visibleStudents[0]?.id || "";
+  const availableStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
+  const visibleStudents = currentUser.role === "student" ? availableStudents.filter(s => s.id === currentUser.studentId) : availableStudents;
+  const initialStudentId = currentUser.role === "student" ? (currentUser.studentId || "") : (visibleStudents[0]?.id || "");
   const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
   contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only test-marked results, test-only subject registrations and test-only entry windows. Existing school results, genuine subject registrations and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
     (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
@@ -1537,7 +1539,7 @@ function renderResultsPage() {
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
-    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Results Merit List</h3><p>Rank students by their term performance within the selected class.</p></div><button type="button" class="secondary-button" id="printMeritList">Print merit list</button></div>'+
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Results Merit List</h3><p>Rank students by their term performance within the selected class.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
       '<div class="results-merit-filters"><label>Class<select id="meritClass">'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
       '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
       '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
@@ -1581,6 +1583,28 @@ function renderResultsPage() {
         '<div class="table-wrapper"><table class="results-merit-table"><thead><tr><th>Position</th><th>Admission No.</th><th>Student name</th><th>Mean score</th><th>Grade</th><th>Points</th><th>Subjects</th><th>Record type</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
         '<p class="results-merit-note">8-4-4: mean and grade use the best seven registered subjects. CBE: mean is the average of recorded subject averages. TEST labels identify temporary test marks and should not be treated as official results.</p>';
     };
+    document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
+      const classId=meritValue("meritClass"),term=meritValue("meritTerm"),year=meritValue("meritYear"),className=meritClasses.find(c=>c.id===classId)?.name||"Class";
+      const entries=students.filter(s=>s.classId===classId).map(student=>{
+        const registered=new Set(studentSubjectEnrollments.filter(e=>e.student_id===student.id).map(e=>e.subject_id));
+        let rows=results.filter(r=>r.studentId===student.id&&r.classId===classId&&r.term===term&&String(r.year)===year&&Number.isFinite(r.marks));
+        if(!isCbeClass(student))rows=rows.filter(r=>registered.has(r.subjectId));
+        const bySubject=new Map();rows.forEach(r=>{const values=bySubject.get(r.subjectId)||[];values.push(r.marks);bySubject.set(r.subjectId,values);});
+        const averages=[...bySubject.entries()].map(([id,values])=>({id,mark:values.reduce((a,b)=>a+b,0)/values.length,name:(subjectCatalog.find(x=>x.id===id)?.name||"").trim().toLowerCase()}));
+        if(!averages.length)return null;
+        if(isCbeClass(student)){const mean=averages.reduce((n,x)=>n+x.mark,0)/averages.length;return {student,mean,grade:legacyLetterGrade(mean),points:"",subjects:averages.length,test:rows.some(r=>r.isTestData)};}
+        const selected=kcseBestSeven(averages.map(x=>({id:x.id,name:x.name,mark:x.mark,points:KCSE_GRADE_POINTS[kcseSubjectGrade(x.mark)]||0})));
+        if(selected?.selected?.length!==7)return {student,mean:null,grade:"X",points:selected?.aggregatePoints??"",subjects:averages.length,test:rows.some(r=>r.isTestData)};
+        const mean=selected.selected.reduce((n,x)=>n+x.mark,0)/7;
+        return {student,mean,grade:kcseMeanGrade(selected.aggregatePoints/7),points:selected.aggregatePoints,subjects:averages.length,test:rows.some(r=>r.isTestData)};
+      }).filter(Boolean).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||a.student.name.localeCompare(b.student.name));
+      if(!entries.length){alert("There are no results to download for this selection.");return;}
+      let previous=null,rank=0;const quote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
+      const lines=[["Position","Admission No.","Student Name","Class","Term","Academic Year","Mean Score","Grade","Points","Subjects","Record Type"].map(quote).join(",")];
+      entries.forEach((entry,index)=>{if(entry.mean!==previous){rank=index+1;previous=entry.mean;}lines.push([rank,entry.student.admission,entry.student.name,className,term,year,entry.mean===null?"":entry.mean.toFixed(2),entry.grade,entry.points,entry.subjects,entry.test?"TEST":"Official"].map(quote).join(","));});
+      const blob=new Blob(["\\uFEFF"+lines.join("\\r\\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+      link.href=url;link.download="Merit-List-"+className.replace(/[^a-z0-9]+/gi,"-")+"-"+term+"-"+year+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
     window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
@@ -1699,7 +1723,7 @@ function renderResultsPage() {
     const out=document.getElementById("reportCardOutput");
     if(!student||(!rows.length&&!expectedWindows.length)){out.innerHTML='<div class="panel"><p>No results or scheduled assessments are available for this student, term and academic year.</p></div>';return;}
     const subjectRows=rows.map(r=>({row:r,rank:(r.isMissing?"—":canRank?1+classRows.filter(x=>x.subject===r.subject&&x.marks>r.marks).length:"—")}));
-    out.innerHTML='<article class="report-card">' +
+    out.innerHTML=(currentUser.role==="student" ? '<div class="report-download-actions"><button type="button" class="primary-button" id="downloadMyReport">Download my results (PDF)</button></div>' : '') + '<article class="report-card">' +
       '<header class="report-school-header"><div class="report-school-crest">🏫</div><div><h2>KIRIMUNGE SENIOR SCHOOL</h2><p>ACADEMIC PERFORMANCE REPORT</p><strong>'+escapeHTML(term.toUpperCase())+' · '+escapeHTML(year)+'</strong></div></header>' +
       '<section class="report-student"><div class="report-photo">'+(photoUrl?'<img src="'+escapeHTML(photoUrl)+'" alt="Student passport photograph">':'<span>Student<br>Photo</span>')+'</div>' +
       '<div class="report-student-details"><h3>'+escapeHTML(student.name)+'</h3><p><b>Admission No:</b> '+escapeHTML(student.admission)+'</p><p><b>Class:</b> '+escapeHTML(student.className)+'</p><p><b>Academic year:</b> '+escapeHTML(year)+'</p></div>' +
@@ -1715,6 +1739,7 @@ function renderResultsPage() {
       '<div class="report-comment-dates"><label>Closing date<input id="editReportClosingDate" type="date" value="'+escapeHTML(note?.closing_date||"")+'"></label><label>Reopening date<input id="editReportReopeningDate" type="date" value="'+escapeHTML(note?.reopening_date||"")+'"></label></div><button type="button" class="primary-button" id="saveReportRemarks">Save approved remarks</button></section>' : '');
   };
   contentPage.addEventListener("click", async event => {
+    if(event.target?.id==="downloadMyReport"){document.body.classList.add("print-student-report");window.print();return;}
     if (event.target?.id !== "saveReportRemarks") return;
     const button=event.target;
     const classInput=document.getElementById("editClassTeacherRemark");
@@ -1741,6 +1766,7 @@ function renderResultsPage() {
     alert("Approved report remarks saved successfully.");
     await draw();
   });
+  window.addEventListener("afterprint",()=>document.body.classList.remove("print-student-report"));
   document.getElementById("reportTerm").addEventListener("change",draw);
   document.getElementById("reportYear").addEventListener("change",draw);
   document.getElementById("reportStudent")?.addEventListener("change",draw);
