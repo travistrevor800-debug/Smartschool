@@ -68,9 +68,9 @@
     const host=document.getElementById("dashboardPage");
     if(!host || currentUser?.role!=="student") return;
     const student=await resolveStudent();
-    const ownResults=(results||[]).filter(r=>!student || r.studentId===student.id);
-    const ownAttendance=(attendanceRecords||[]).filter(r=>!student || r.studentId===student.id);
-    const ownFees=(fees||[]).filter(r=>!student || r.admission===student.admission);
+    const ownResults=(results||[]).filter(r=>student && r.studentId===student.id);
+    const ownAttendance=(attendanceRecords||[]).filter(r=>student && r.studentId===student.id);
+    const ownFees=(fees||[]).filter(r=>student && r.admission===student.admission);
     const average=ownResults.length ? ownResults.reduce((n,r)=>n+Number(r.marks||0),0)/ownResults.length : null;
     const present=ownAttendance.filter(r=>String(r.status).toLowerCase()==="present").length;
     const attendanceRate=ownAttendance.length ? Math.round(present/ownAttendance.length*100) : null;
