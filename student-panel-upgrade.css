@@ -61,3 +61,34 @@ body.student-mode #dashboardPage,body.student-mode #contentPage{max-width:860px;
   .student-bottom-nav button.active{color:#078f86}
   .student-doc-grid{grid-template-columns:1fr}
 }
+
+
+/* Printable class register */
+.class-register-heading { display: none; }
+.class-register-toolbar, .class-register-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.class-register-actions { justify-content:flex-end; }
+.class-register-filters { margin: 12px 0; }
+.class-register-filters input { display:block; width:100%; max-width:420px; margin-top:6px; }
+.class-register-table { width:100%; border-collapse:collapse; min-width:1100px; }
+.class-register-table th, .class-register-table td { border:1px solid #64748b; padding:9px 7px; text-align:left; vertical-align:middle; }
+.class-register-table th { background:#eef2f7; font-weight:700; }
+.class-register-table td { height:42px; }
+.class-register-footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:18px; margin-top:22px; }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body * { visibility:hidden !important; }
+  #printableClassRegister, #printableClassRegister * { visibility:visible !important; }
+  #printableClassRegister { position:absolute !important; left:0 !important; top:0 !important; width:100% !important; margin:0 !important; padding:0 !important; color:#000 !important; background:#fff !important; }
+  #printableClassRegister .no-print { display:none !important; }
+  #printableClassRegister .class-register-heading { display:block !important; text-align:center; margin-bottom:10px; }
+  #printableClassRegister .class-register-heading h2 { margin:0 0 3px; font-size:16pt; }
+  #printableClassRegister .class-register-heading h3 { margin:0 0 8px; font-size:12pt; }
+  #printableClassRegister .class-register-heading p { display:flex; justify-content:space-between; gap:12px; font-size:9pt; }
+  #printableClassRegister .class-register-table-wrap { overflow:visible !important; }
+  #printableClassRegister .class-register-table { min-width:0 !important; width:100% !important; table-layout:fixed; font-size:7.5pt; }
+  #printableClassRegister .class-register-table th, #printableClassRegister .class-register-table td { border:1px solid #000 !important; padding:5px 3px !important; overflow-wrap:anywhere; }
+  #printableClassRegister .class-register-table th { background:#e5e5e5 !important; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  #printableClassRegister .class-register-table td { height:34px !important; }
+  #printableClassRegister .class-register-footer { margin-top:16px; font-size:9pt; }
+  #printableClassRegister tr { break-inside:avoid; page-break-inside:avoid; }
+}
