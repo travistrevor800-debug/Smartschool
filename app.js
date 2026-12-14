@@ -201,7 +201,14 @@ async function loadSchoolData(role) {
   }));
 
   teachers = tch.data.map(t => ({id:t.id,name:t.full_name,subject:""}));
+  await loadResultEntryWindows();
   restrictStaffDataToAssignments();
+}
+
+async function loadResultEntryWindows() {
+  const {data,error}=await sb.from("result_entry_windows").select("id,class_id,subject_id,term,academic_year,assessment_type,opens_at,closes_at");
+  if(error) throw new Error("Could not load results-entry periods: "+error.message);
+  resultEntryWindows=data||[];
 }
 
 /* =========================================================
@@ -339,6 +346,7 @@ let results = [];
 let teachingAssignments = [];
 let studentDocuments = [];
 let reportCardComments = [];
+let resultEntryWindows = [];
 let lessons = [];
 let revisionMaterials = [];
 let competitions = [];
@@ -1324,37 +1332,55 @@ async function setAttendance(admission,status,dateOverride) {
    ========================================================= */
 async function renderGradeEntryPage() {
   if (!hasPermission("grade-entry")) return showAccessDenied();
+  const isAdmin = currentUser.role === "admin";
   const isTeacher = currentUser.role === "teacher";
-  const assignments = teachingAssignments.filter(a => isTeacher && a.teacher_id === currentUser.id);
-  const pairs = [...new Map(assignments.map(a => [a.class_id+"|"+a.subject_id, {
+  const sourceAssignments = teachingAssignments.filter(a => isAdmin || (isTeacher && a.teacher_id === currentUser.id));
+  const pairs = [...new Map(sourceAssignments.map(a => [a.class_id+"|"+a.subject_id, {
     classId:a.class_id, subjectId:a.subject_id,
     className:a.classes?.name||"Class", subjectName:a.subjects?.name||"Subject"
   }])).values()];
   if (!pairs.length) {
-    contentPage.innerHTML='<div class="panel"><h3>No teaching assignments found</h3><p>Your account has not been assigned a class and subject yet. Ask the administrator to configure your teaching assignments.</p></div>';
+    contentPage.innerHTML='<div class="panel"><h3>No teaching assignments found</h3><p>No class and subject combinations are available for results entry. Ask the administrator to configure teacher assignments.</p></div>';
     return;
   }
   const terms=["Term 1","Term 2","Term 3"], assessments=["cat","exam","test","contest"];
-  contentPage.innerHTML='<div class="page-header"><div><h2>Enter Marks</h2><p>Choose an assigned class and subject, then enter marks in its class register.</p></div></div>'+
+  contentPage.innerHTML='<div class="page-header"><div><h2>Enter Marks</h2><p>Results can only be entered during the administrator-approved period. The server locks each register at its deadline.</p></div></div>'+
     '<div class="grade-entry-controls panel"><label>Term<select id="gradeTerm">'+terms.map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
     '<label>Academic year<input id="gradeYear" type="number" min="2000" max="2100" value="'+new Date().getFullYear()+'"></label>'+
     '<label>Assessment type<select id="gradeAssessment">'+assessments.map(x=>'<option value="'+x+'">'+x.toUpperCase()+'</option>').join("")+'</select></label></div>'+
+    (isAdmin?'<div class="panel"><h3>Set results-entry period</h3><p>Choose a class and subject, then set when teachers may enter or amend marks. After the closing time, missing marks remain X and the register locks.</p><div class="grade-entry-controls"><label>Class and subject<select id="windowPair">'+pairs.map((p,i)=>'<option value="'+i+'">'+escapeHTML(p.className+' · '+p.subjectName)+'</option>').join("")+'</select></label><label>Opens at<input id="windowOpens" type="datetime-local"></label><label>Closes at<input id="windowCloses" type="datetime-local"></label><button type="button" class="primary-button" id="saveResultWindow">Save entry period</button></div></div>':'')+
     '<div class="grade-assignment-grid">'+pairs.map(p=>'<button type="button" class="grade-assignment-card" data-grade-class="'+escapeHTML(p.classId)+'" data-grade-subject="'+escapeHTML(p.subjectId)+'"><strong>'+escapeHTML(p.className)+'</strong><span>'+escapeHTML(p.subjectName)+'</span><small>Open class register →</small></button>').join("")+'</div><div id="gradeRegister"></div>';
   const register=document.getElementById("gradeRegister");
+  if(isAdmin) document.getElementById("saveResultWindow").addEventListener("click",async()=>{
+    const pair=pairs[Number(document.getElementById("windowPair").value)];
+    const opens=document.getElementById("windowOpens").value, closes=document.getElementById("windowCloses").value;
+    const term=document.getElementById("gradeTerm").value, year=Number(document.getElementById("gradeYear").value), assessment=document.getElementById("gradeAssessment").value;
+    if(!pair||!opens||!closes||new Date(closes)<=new Date(opens)){alert("Choose a valid opening and closing time.");return;}
+    const button=document.getElementById("saveResultWindow");button.disabled=true;
+    const {error}=await sb.from("result_entry_windows").upsert({class_id:pair.classId,subject_id:pair.subjectId,term,academic_year:year,assessment_type:assessment,opens_at:new Date(opens).toISOString(),closes_at:new Date(closes).toISOString(),created_by:currentUser.id},{onConflict:"class_id,subject_id,term,academic_year,assessment_type"});
+    button.disabled=false;
+    if(error){alert("Could not save entry period: "+error.message);return;}
+    await loadResultEntryWindows();alert("Results-entry period saved.");register.innerHTML="";
+  });
   async function openRegister(pair) {
     const term=document.getElementById("gradeTerm").value, year=Number(document.getElementById("gradeYear").value), assessment=document.getElementById("gradeAssessment").value;
     if(!term||!Number.isInteger(year)||year<2000||year>2100){alert("Enter a valid term and academic year.");return;}
+    await loadResultEntryWindows();
+    const windowRow=resultEntryWindows.find(w=>w.class_id===pair.classId&&w.subject_id===pair.subjectId&&w.term===term&&Number(w.academic_year)===year&&w.assessment_type===assessment);
+    const now=Date.now(), opens=windowRow?new Date(windowRow.opens_at).getTime():0, closes=windowRow?new Date(windowRow.closes_at).getTime():0;
+    const open=!!windowRow&&now>=opens&&now<closes;
     const roster=students.filter(s=>s.classId===pair.classId).sort((a,b)=>a.name.localeCompare(b.name));
     if(!roster.length){register.innerHTML='<div class="panel"><p>No students are currently listed in this class.</p></div>';return;}
     const existing=results.filter(r=>r.classId===pair.classId&&r.subjectId===pair.subjectId&&r.term===term&&Number(r.year)===year&&r.assessmentType===assessment);
     const oldByStudent=new Map(existing.map(r=>[r.studentId,r]));
-    register.innerHTML='<section class="panel grade-register-panel"><div class="grade-register-heading"><div><h3>'+escapeHTML(pair.className)+' · '+escapeHTML(pair.subjectName)+'</h3><p>'+escapeHTML(term)+' · '+year+' · '+escapeHTML(assessment.toUpperCase())+'</p></div><span>'+roster.length+' students</span></div>'+
-      '<div class="table-wrapper"><table class="grade-register-table"><thead><tr><th>No.</th><th>Admission No.</th><th>Student name</th><th>Marks (0–100)</th><th>Teacher comment</th></tr></thead><tbody>'+
-      roster.map((s,i)=>{const old=oldByStudent.get(s.id);return '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(s.admission)+'</td><td>'+escapeHTML(s.name)+'</td><td><input class="grade-mark-input" type="number" min="0" max="100" step="0.1" inputmode="decimal" data-grade-student="'+escapeHTML(s.id)+'" value="'+(old?escapeHTML(old.marks):'')+'" placeholder="—"></td><td><input type="text" maxlength="500" data-grade-comment="'+escapeHTML(s.id)+'" value="'+escapeHTML(old?.teacherComment||"")+'" placeholder="Optional comment"></td></tr>';}).join("")+
-      '</tbody></table></div><div class="grade-register-actions"><span>Leave a mark blank if the student was not assessed.</span><button type="button" class="primary-button" id="saveGradeRegister">Save marks</button></div></section>';
+    const windowLabel=!windowRow?"No entry period scheduled":now<opens?"Opens "+new Date(opens).toLocaleString():now>=closes?"Locked · closed "+new Date(closes).toLocaleString():"Open until "+new Date(closes).toLocaleString();
+    register.innerHTML='<section class="panel grade-register-panel"><div class="grade-register-heading"><div><h3>'+escapeHTML(pair.className)+' · '+escapeHTML(pair.subjectName)+'</h3><p>'+escapeHTML(term)+' · '+year+' · '+escapeHTML(assessment.toUpperCase())+'</p><p><strong>Entry status:</strong> '+escapeHTML(windowLabel)+'</p></div><span>'+roster.length+' students</span></div>'+
+      '<div class="table-wrapper"><table class="grade-register-table"><thead><tr><th>No.</th><th>Admission No.</th><th>Student name</th><th>Marks (0–100)</th><th>Teacher comment</th><th>Status</th></tr></thead><tbody>'+
+      roster.map((student,i)=>{const old=oldByStudent.get(student.id);return '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(student.admission)+'</td><td>'+escapeHTML(student.name)+'</td><td><input class="grade-mark-input" type="number" min="0" max="100" step="0.1" inputmode="decimal" data-grade-student="'+escapeHTML(student.id)+'" value="'+(old?escapeHTML(old.marks):'')+'" placeholder="X" '+(!open?'disabled':'')+'></td><td><input type="text" maxlength="500" data-grade-comment="'+escapeHTML(student.id)+'" value="'+escapeHTML(old?.teacherComment||"")+'" placeholder="Optional comment" '+(!open?'disabled':'')+'></td><td>'+(old?'Entered':'X · Not entered')+'</td></tr>';}).join("")+
+      '</tbody></table></div><div class="grade-register-actions"><span>Blank marks are shown as X after the entry deadline.</span><button type="button" class="primary-button" id="saveGradeRegister" '+(!open?'disabled':'')+'>Save marks</button></div></section>';
+    if(!open)return;
     document.getElementById("saveGradeRegister").addEventListener("click",async event=>{
       const button=event.currentTarget, currentTerm=document.getElementById("gradeTerm").value, currentYear=Number(document.getElementById("gradeYear").value), currentAssessment=document.getElementById("gradeAssessment").value;
-      if(!Number.isInteger(currentYear)||currentYear<2000||currentYear>2100||!currentTerm){alert("Check the term and academic year.");return;}
       const payload=[];
       for(const student of roster){
         const input=register.querySelector('[data-grade-student="'+student.id+'"]'), comment=register.querySelector('[data-grade-comment="'+student.id+'"]')?.value.trim()||"", raw=input?.value.trim()||"";
@@ -1369,7 +1395,7 @@ async function renderGradeEntryPage() {
       if(error){alert("Could not save marks: "+error.message);button.disabled=false;button.textContent="Save marks";return;}
       const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
       if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",marks:Number(r.score),grade:letterGrade(Number(r.score))}));
-      alert("Saved "+payload.length+" student mark record(s). They are now included in results and report cards.");
+      alert("Saved "+payload.length+" student mark record(s).");
       await openRegister(pair);
     });
   }
