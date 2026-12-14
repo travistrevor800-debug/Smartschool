@@ -1,7 +1,8 @@
 (() => {
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/service-worker.js", { scope: "/" })
+      navigator.serviceWorker.register("/service-worker.js", { scope: "/", updateViaCache: "none" })
+        .then(registration => registration.update())
         .catch(error => console.warn("Smartschool offline shell could not be registered:", error));
     });
   }
