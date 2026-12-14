@@ -189,7 +189,7 @@ const rolePermissions = {
   ],
 
   teacher: ["dashboard","students","classes","attendance","results","grade-entry","assignments","announcements","notifications","lessons","contests","examinations"],
-  class_teacher: ["dashboard","students","classes","attendance","results","assignments","announcements","notifications","lessons","contests","examinations"],
+  class_teacher: ["dashboard","students","classes","attendance","results","assignments","announcements","notifications","lessons","contests","examinations","documents"],
 
   parent: [
     "dashboard",
@@ -546,6 +546,7 @@ async function completeAuthenticatedLogin(user, loginIdentity, chosenRole) {
   await loadSchoolData(role);
   const displayName = profile.full_name || loginIdentity;
   currentUser = { username: displayName, role, id: user.id };
+  restrictStaffDataToAssignments();
 
   profileName.textContent = displayName;
   profileRole.textContent = roleName(role);
@@ -1649,7 +1650,7 @@ async function renderAssignmentsPage() {
       myStudentId = student?.id || null;
     }
 
-    const ids = (rows || []).map(x=>x.id);
+    const ids = permittedRows.map(x=>x.id);
     let submissions = [];
     if (ids.length) {
       const {data, error: subError} = await sb.from("assignment_submissions")
@@ -1699,8 +1700,8 @@ async function renderAssignmentsPage() {
         <input name="title" maxlength="140" placeholder="Assignment title" required>
         <textarea name="instructions" rows="3" maxlength="6000" placeholder="Instructions, questions and resources"></textarea>
         <div class="smart-assignment-fields">
-          <select name="class_id" required><option value="">Choose class</option>${(classRows||[]).map(c=>`<option value="${c.id}">${escape(c.name)}</option>`).join("")}</select>
-          <select name="subject_id" required><option value="">Choose subject</option>${(subjectRows||[]).map(s=>`<option value="${s.id}">${escape(s.name)}</option>`).join("")}</select>
+          <select name="class_id" required><option value="">Choose class</option>${(classRows||[]).filter(c=>role==="admin"||assignedClassIds().has(c.id)).map(c=>`<option value="${c.id}">${escape(c.name)}</option>`).join("")}</select>
+          <select name="subject_id" required><option value="">Choose subject</option>${(subjectRows||[]).filter(s=>role==="admin"||role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>`<option value="${s.id}">${escape(s.name)}</option>`).join("")}</select>
           <label>Due date and time<input type="datetime-local" name="due_at" required></label>
         </div>
         <button type="submit">Publish assignment</button>
