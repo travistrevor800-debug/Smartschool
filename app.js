@@ -1412,9 +1412,9 @@ async function renderGradeEntryPage() {
 
 function renderResultsPage() {
   if (!hasPermission("results")) return showAccessDenied();
-  const terms = [...new Set(results.map(r => r.term).filter(Boolean))];
-  const years = [...new Set(results.map(r => String(r.year)).filter(Boolean))];
-  const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id));
+  const terms = [...new Set([...results.map(r => r.term), ...resultEntryWindows.map(w => w.term)].filter(Boolean))];
+  const years = [...new Set([...results.map(r => String(r.year)), ...resultEntryWindows.map(w => String(w.academic_year))].filter(Boolean))];
+  const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId));
   const initialStudentId = visibleStudents[0]?.id || "";
   contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' +
     '<div class="panel report-controls">' +
@@ -1425,10 +1425,14 @@ function renderResultsPage() {
   const draw = async () => {
     const studentId = currentUser.role === "student" ? initialStudentId : value("reportStudent");
     const term=value("reportTerm"), year=value("reportYear"), student=students.find(s=>s.id===studentId);
-    const rows=results.filter(r=>r.studentId===studentId && r.term===term && String(r.year)===year);
+    const enteredRows=results.filter(r=>r.studentId===studentId && r.term===term && String(r.year)===year);
+    const expectedWindows=resultEntryWindows.filter(w=>student&&w.class_id===student.classId&&w.term===term&&String(w.academic_year)===year);
+    const missingRows=expectedWindows.filter(w=>!enteredRows.some(r=>r.subjectId===w.subject_id&&r.assessmentType===w.assessment_type)).map(w=>({studentId,classId:student.classId,subjectId:w.subject_id,subject:teachingAssignments.find(a=>a.class_id===w.class_id&&a.subject_id===w.subject_id)?.subjects?.name||"Subject",term,year,assessmentType:w.assessment_type,marks:null,grade:"X",teacherComment:"Result not entered",isMissing:true}));
+    const rows=[...enteredRows,...missingRows];
+    const completedRows=enteredRows.filter(r=>Number.isFinite(r.marks));
     const classRows=results.filter(r=>r.classId===student?.classId && r.term===term && String(r.year)===year);
     const gradeRows=results.filter(r=>r.classGrade===student?.grade && r.term===term && String(r.year)===year);
-    const average=rows.length?rows.reduce((n,r)=>n+r.marks,0)/rows.length:0;
+    const average=completedRows.length?completedRows.reduce((n,r)=>n+r.marks,0)/completedRows.length:null;
     const grouped=new Map();
     classRows.forEach(r=>{const list=grouped.get(r.studentId)||[];list.push(r.marks);grouped.set(r.studentId,list);});
     const positions=[...grouped.entries()].map(([id,marks])=>({id,average:marks.reduce((a,b)=>a+b,0)/marks.length})).sort((a,b)=>b.average-a.average);
@@ -1438,23 +1442,23 @@ function renderResultsPage() {
     gradeRows.forEach(r=>{const list=gradeGroups.get(r.studentId)||[];list.push(r.marks);gradeGroups.set(r.studentId,list);});
     const gradePositions=[...gradeGroups.entries()].map(([id,marks])=>({id,average:marks.reduce((a,b)=>a+b,0)/marks.length})).sort((a,b)=>b.average-a.average);
     const overallPosition=currentUser.role==="admin"?gradePositions.findIndex(x=>x.id===studentId)+1:0;
-    const points=rows.reduce((sum,r)=>sum+({A:12,B:10,C:8,D:6,E:4}[r.grade]||0),0);
+    const points=completedRows.reduce((sum,r)=>sum+({A:12,B:10,C:8,D:6,E:4}[r.grade]||0),0);
     const note=reportCardComments.find(c=>c.student_id===studentId && c.term===term && String(c.academic_year)===year);
     const photo=studentDocuments.find(d=>d.student_id===studentId && d.document_type==="passport_photo");
     let photoUrl="";
     if(photo){const signed=await sb.storage.from("student-documents").createSignedUrl(photo.object_path,300);photoUrl=signed.data?.signedUrl||"";}
     const out=document.getElementById("reportCardOutput");
-    if(!student||!rows.length){out.innerHTML='<div class="panel"><p>No marks have been entered for this student, term and academic year yet.</p></div>';return;}
-    const subjectRows=rows.map(r=>({row:r,rank:(canRank?1+classRows.filter(x=>x.subject===r.subject&&x.marks>r.marks).length:"—")}));
+    if(!student||(!rows.length&&!expectedWindows.length)){out.innerHTML='<div class="panel"><p>No results or scheduled assessments are available for this student, term and academic year.</p></div>';return;}
+    const subjectRows=rows.map(r=>({row:r,rank:(r.isMissing?"—":canRank?1+classRows.filter(x=>x.subject===r.subject&&x.marks>r.marks).length:"—")}));
     out.innerHTML='<article class="report-card">' +
       '<header class="report-school-header"><div class="report-school-crest">🏫</div><div><h2>KIRIMUNGE SENIOR SCHOOL</h2><p>ACADEMIC PERFORMANCE REPORT</p><strong>'+escapeHTML(term.toUpperCase())+' · '+escapeHTML(year)+'</strong></div></header>' +
       '<section class="report-student"><div class="report-photo">'+(photoUrl?'<img src="'+escapeHTML(photoUrl)+'" alt="Student passport photograph">':'<span>Student<br>Photo</span>')+'</div>' +
       '<div class="report-student-details"><h3>'+escapeHTML(student.name)+'</h3><p><b>Admission No:</b> '+escapeHTML(student.admission)+'</p><p><b>Class:</b> '+escapeHTML(student.className)+'</p><p><b>Academic year:</b> '+escapeHTML(year)+'</p></div>' +
-      '<div class="report-summary"><div><small>Mean score</small><strong>'+average.toFixed(1)+'%</strong></div><div><small>Total marks</small><strong>'+rows.reduce((n,r)=>n+r.marks,0).toFixed(1)+'</strong></div><div><small>Total points</small><strong>'+points+'</strong></div><div><small>Stream position</small><strong>'+(position||"—")+' / '+(positions.length||"—")+'</strong></div><div><small>Overall position</small><strong>'+(overallPosition||"—")+' / '+(gradePositions.length||"—")+'</strong></div></div></section>' +
+      '<div class="report-summary"><div><small>Mean score</small><strong>'+(average===null?"X":average.toFixed(1)+"%")+'</strong></div><div><small>Overall grade</small><strong>'+(average===null?"X":letterGrade(average))+'</strong></div><div><small>Completed</small><strong>'+completedRows.length+" / "+(completedRows.length+missingRows.length)+'</strong></div><div><small>Total points</small><strong>'+points+'</strong></div><div><small>Stream position</small><strong>'+(position||"—")+' / '+(positions.length||"—")+'</strong></div><div><small>Overall position</small><strong>'+(overallPosition||"—")+' / '+(gradePositions.length||"—")+'</strong></div></div></section>' +
       '<h3 class="report-section-title">SUBJECT PERFORMANCE</h3><div class="table-wrapper report-table-wrap"><table class="report-table"><thead><tr><th>Subject</th><th>Marks</th><th>Grade</th><th>Class rank</th><th>Teacher comment</th></tr></thead><tbody>' +
-      subjectRows.map(x=>'<tr><td>'+escapeHTML(x.row.subject)+'</td><td>'+x.row.marks.toFixed(1)+'%</td><td><b>'+escapeHTML(x.row.grade)+'</b></td><td>'+x.rank+'</td><td>'+escapeHTML(x.row.teacherComment||'—')+'</td></tr>').join("") +
+      subjectRows.map(x=>'<tr><td>'+escapeHTML(x.row.subject)+' · '+escapeHTML(String(x.row.assessmentType||"exam").toUpperCase())+'</td><td>'+(x.row.isMissing?"X":x.row.marks.toFixed(1)+"%")+'</td><td><b>'+escapeHTML(x.row.grade||"X")+'</b></td><td>'+x.rank+'</td><td>'+escapeHTML(x.row.teacherComment||'—')+'</td></tr>').join("") +
       '</tbody></table></div><section class="report-lower-grid"><div><h3 class="report-section-title">PERFORMANCE BY SUBJECT</h3><div class="report-chart">' +
-      rows.map(r=>'<div class="report-bar-row"><span>'+escapeHTML(r.subject)+'</span><div><i style="width:'+Math.max(0,Math.min(100,r.marks))+'%"></i></div><b>'+r.marks.toFixed(0)+'%</b></div>').join("") +
+      completedRows.map(r=>'<div class="report-bar-row"><span>'+escapeHTML(r.subject)+'</span><div><i style="width:'+Math.max(0,Math.min(100,r.marks))+'%"></i></div><b>'+r.marks.toFixed(0)+'%</b></div>').join("") +
       '</div></div><div class="report-remarks"><h3 class="report-section-title">TEACHER & PRINCIPAL REMARKS</h3><p><b>'+escapeHTML(note?.class_teacher_name||"Class Teacher")+'</b><br>'+escapeHTML(note?.class_teacher_comment||generatedOverallRemarks(average).classTeacher)+'</p><p><b>'+escapeHTML(note?.principal_name||"Principal")+'</b><br>'+escapeHTML(note?.principal_comment||generatedOverallRemarks(average).principal)+'</p></div></section>' +
       '<footer class="report-footer"><div><b>Closing date:</b> '+escapeHTML(note?.closing_date||"Not set")+'<br><b>Reopening date:</b> '+escapeHTML(note?.reopening_date||"Not set")+'</div><div class="report-signature">Class teacher signature: ____________________<br>Principal signature: ____________________</div></footer></article>' +
       (["admin","class_teacher"].includes(currentUser.role) ? '<section class="panel report-comment-editor"><h3>Edit and approve report remarks</h3><p>Generated remarks are suggestions. Review and save the approved wording for this student, term and year.</p><label>Class teacher remark<textarea id="editClassTeacherRemark" maxlength="1500" '+(currentUser.role==="class_teacher"?"":"")+'>'+escapeHTML(note?.class_teacher_comment||generatedOverallRemarks(average).classTeacher)+'</textarea></label>' +
