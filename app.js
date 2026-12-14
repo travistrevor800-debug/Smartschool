@@ -35,6 +35,7 @@ const quickActions =
    ========================================================= */
 
 let currentUser = null;
+let subjectCatalog = [];
 const DEVELOPER_ACCOUNT_ID = "e3f62671-1e15-41a3-aa79-2d8539cacb25";
 
 
@@ -91,6 +92,21 @@ function kcseMeanGrade(meanPoints) {
   if (normalizedAggregate >= 11) return "D-";
   return "E";
 }
+function kcseBestSeven(subjectEntries) {
+  const find = predicate => subjectEntries.find(entry => predicate(entry.name));
+  const mathematics = find(name => /^(mathematics|core mathematics|essential mathematics)$/.test(name));
+  const english = find(name => name === "english");
+  const kiswahili = find(name => /kiswahili|kenya sign language/.test(name));
+  const bestLanguage = !english ? kiswahili : !kiswahili ? english : (english.points >= kiswahili.points ? english : kiswahili);
+  const excluded = new Set([mathematics?.id,bestLanguage?.id].filter(Boolean));
+  const bestFive = subjectEntries
+    .filter(entry => !excluded.has(entry.id))
+    .sort((a,b) => b.points-a.points || (b.mark??0)-(a.mark??0))
+    .slice(0,5);
+  const selected = [mathematics,bestLanguage,...bestFive].filter(Boolean);
+  return {selected,aggregatePoints:selected.reduce((sum,entry)=>sum+entry.points,0)};
+}
+
 function letterGrade(marks, studentOrClass) {
   return isCbeClass(studentOrClass) ? legacyLetterGrade(marks) : kcseSubjectGrade(marks);
 }
@@ -156,12 +172,15 @@ async function loadSchoolData(role) {
     sb.from("student_documents").select("id, student_id, document_type, object_path, file_name, mime_type, file_size, created_at").order("created_at", { ascending: false }),
     sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name"),
     sb.from("teacher_assignments").select("id, teacher_id, class_id, subject_id, classes(id, name), subjects(id, name)"),
-    sb.from("student_subjects").select("student_id, subject_id")
+    sb.from("student_subjects").select("student_id, subject_id, is_test_data")
   ]);
   const failed = [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching, enrolments].find(r => r.error);
   if (failed) {
     throw new Error(failed.error.message);
   }
+  const {data:catalog,error:catalogError}=await sb.from("subjects").select("id,name,code");
+  if(catalogError) throw new Error("Could not load subject catalogue: "+catalogError.message);
+  subjectCatalog=catalog||[];
 
   students = stu.data.map(s => ({
     id: s.id,
@@ -1505,7 +1524,7 @@ function renderResultsPage() {
   const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
   const initialStudentId = visibleStudents[0]?.id || "";
   const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
-  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only results explicitly marked as test data. Existing school results and all student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test results</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
+  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only test-marked results and test-only subject registrations. Existing school results, genuine subject registrations and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
     (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
     '<div class="panel report-controls">' +
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
@@ -1514,16 +1533,19 @@ function renderResultsPage() {
   if (currentUser.role === "admin") {
     const clearButton=document.getElementById("clearTestResults");
     const countLabel=document.getElementById("testResultsCount");
-    sb.from("results").select("id",{count:"exact",head:true}).eq("is_test_data",true).then(({count,error})=>{
-      if(countLabel)countLabel.textContent=error?" Test count unavailable.":" "+(count||0)+" test result record(s) currently stored.";
+    sb.from("results").select("id",{count:"exact",head:true}).eq("is_test_data",true).then(async({count,error})=>{
+      const registrations=await sb.from("student_subjects").select("id",{count:"exact",head:true}).eq("is_test_data",true);
+      if(countLabel)countLabel.textContent=error||registrations.error?" Test-data count unavailable.":" "+(count||0)+" test result(s) and "+(registrations.count||0)+" test subject registration(s) stored.";
     });
     clearButton?.addEventListener("click",async()=>{
-      const confirmation=prompt('This permanently deletes only rows marked as test data. Type DELETE TEST RESULTS to continue.');
+      const confirmation=prompt('This permanently deletes only test-marked results and test-only subject registrations. Type DELETE TEST RESULTS to continue.');
       if(confirmation!=="DELETE TEST RESULTS")return;
       clearButton.disabled=true;clearButton.textContent="Clearing…";
+      const registrations=await sb.from("student_subjects").delete().eq("is_test_data",true).select("id");
+      if(registrations.error){alert("Could not clear test subject registrations: "+registrations.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
       const {data,error}=await sb.from("results").delete().eq("is_test_data",true).select("id");
-      if(error){alert("Could not clear test results: "+error.message);clearButton.disabled=false;clearButton.textContent="Clear all test results";return;}
-      alert("Deleted "+(data||[]).length+" test result record(s). Existing non-test results were not touched.");
+      if(error){alert("Test subject registrations were cleared, but test results could not be cleared: "+error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
+      alert("Deleted "+(data||[]).length+" test result record(s) and "+(registrations.data||[]).length+" test subject registration(s). Genuine records were not touched.");
       window.location.reload();
     });
   }
@@ -1581,13 +1603,22 @@ function renderResultsPage() {
     completedRows.forEach(r=>{const list=marksBySubject.get(r.subjectId)||[];list.push(r.marks);marksBySubject.set(r.subjectId,list);});
     const subjectAverages=new Map([...marksBySubject.entries()].map(([id,marks])=>[id,marks.reduce((a,b)=>a+b,0)/marks.length]));
     const missingSubjectIds=new Set(missingRows.filter(r=>!subjectAverages.has(r.subjectId)).map(r=>r.subjectId));
-    const countedSubjectIds=new Set([...subjectAverages.keys(),...missingSubjectIds]);
+    const countedSubjectIds=new Set([...registeredSubjectIds,...subjectAverages.keys(),...missingSubjectIds]);
     const completedSubjectCount=subjectAverages.size;
-    const points=isCbeClass(student)?0:[...subjectAverages.values()].reduce((sum,mark)=>sum+(KCSE_GRADE_POINTS[kcseSubjectGrade(mark)]||0),0);
-    const meanPoints=countedSubjectIds.size?points/countedSubjectIds.size:null;
+    const kcseEntries=[...countedSubjectIds].map(id=>({
+      id,
+      name:(subjectCatalog.find(subject=>subject.id===id)?.name||"").trim().toLowerCase(),
+      mark:subjectAverages.has(id)?subjectAverages.get(id):null,
+      points:subjectAverages.has(id)?(KCSE_GRADE_POINTS[kcseSubjectGrade(subjectAverages.get(id))]||0):0
+    }));
+    const kcseSelection=isCbeClass(student)?null:kcseBestSeven(kcseEntries);
+    const points=isCbeClass(student)?0:(kcseSelection?.aggregatePoints||0);
+    const meanPoints=kcseSelection?.selected.length===7?points/7:null;
     const average=isCbeClass(student)
       ? (completedRows.length?completedRows.reduce((n,r)=>n+r.marks,0)/completedRows.length:null)
-      : (completedSubjectCount?[...subjectAverages.values()].reduce((n,mark)=>n+mark,0)/completedSubjectCount:null);
+      : (completedSubjectCount&&kcseSelection?.selected.length===7
+          ? kcseSelection.selected.reduce((n,entry)=>n+(entry.mark??0),0)/7
+          : null);
     const overallGrade=average===null?"X":(isCbeClass(student)?legacyLetterGrade(average):(meanPoints===null?"X":kcseMeanGrade(meanPoints)));
     const overallRemarks=average===null?{classTeacher:"No assessment marks were entered before the deadline. The overall grade is recorded as X.",principal:"No completed assessment results are available for this reporting period. Please contact the school if an authorised correction is required."}:generatedOverallRemarks(average);
     const grouped=new Map();
