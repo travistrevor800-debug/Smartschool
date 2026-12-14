@@ -68,7 +68,7 @@ async function loadSchoolData(role) {
 
   const staff = role === "admin" || role === "teacher";
 
-  const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments] = await Promise.all([
+  const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching] = await Promise.all([
     sb.from("students").select("id, admission_no, full_name, class_id, classes(name, grade, stream)"),
     sb.from("classes").select("id, name, grade, stream").order("grade").order("name"),
     sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, student_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
@@ -84,9 +84,10 @@ async function loadSchoolData(role) {
     sb.from("revision_materials").select("id, title, file_url, content, classes(name), subjects(name)").order("created_at", { ascending: false }),
     sb.from("assessments").select("id, title, kind, starts_at, duration_minutes, is_published, classes(name), subjects(name)").eq("kind", "contest").order("starts_at"),
     sb.from("student_documents").select("id, student_id, document_type, object_path, file_name, mime_type, file_size, created_at").order("created_at", { ascending: false }),
-    sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name")
+    sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name"),
+    sb.from("teacher_assignments").select("id, teacher_id, class_id, subject_id, classes(id, name), subjects(id, name)")
   ]);
-  const failed = [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments].find(r => r.error);
+  const failed = [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching].find(r => r.error);
   if (failed) {
     throw new Error(failed.error.message);
   }
@@ -110,8 +111,9 @@ async function loadSchoolData(role) {
     admission: r.students?.admission_no || "", student: r.students?.full_name || "Student",
     className: r.students?.classes?.name || "Class", classGrade: r.students?.classes?.grade || null, stream: r.students?.classes?.stream || "",
     subject: r.subjects?.name || "Subject", term: r.term || "", year: r.academic_year || "",
-    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", marks: Number(r.score), grade: letterGrade(Number(r.score))
+    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", marks: Number(r.score), grade: letterGrade(Number(r.score)), subjectId: r.subject_id
   }));
+  teachingAssignments = teaching.data || [];
   studentDocuments = docs.data || [];
   reportCardComments = comments.data || [];
   lessons = (les.data || []).map(r => ({id:r.id,title:r.title,videoUrl:r.video_url||"",scheduledAt:r.scheduled_at||"",durationMinutes:r.duration_minutes||30,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
@@ -194,6 +196,7 @@ const rolePermissions = {
     "classes",
     "attendance",
     "results",
+    "grade-entry",
     "assignments",
     "announcements",
     "notifications"
@@ -217,6 +220,7 @@ const rolePermissions = {
     "classes",
     "attendance",
     "results",
+    "grade-entry",
     "assignments",
     "announcements",
     "fees",
@@ -262,6 +266,7 @@ const pageInfo = {
     title: "Results",
     description: "Term reports and academic performance."
   },
+  "grade-entry": { title: "Enter Marks", description: "Enter assessment marks for your assigned classes and subjects." },
 
   lessons: { title: "Lessons", description: "Class lessons and learning materials." },
   contests: { title: "Competitions & Challenges", description: "Academic competitions and student challenges." },
@@ -308,6 +313,7 @@ let attendanceRecords = [];
 
 
 let results = [];
+let teachingAssignments = [];
 let studentDocuments = [];
 let reportCardComments = [];
 let lessons = [];
@@ -830,6 +836,10 @@ function showPage(page) {
     case "results":
       renderResultsPage();
       break;
+
+    case "grade-entry":
+      renderGradeEntryPage();
+      break;
     case "lessons": renderLessonsPage(); break;
     case "contests": renderContestsPage(); break;
     case "examinations": renderExaminationsPage(); break;
@@ -1281,6 +1291,68 @@ async function setAttendance(admission,status,dateOverride) {
   attendanceRecords=attendanceRecords.filter(r=>!(r.admission===admission&&r.date===date));
   attendanceRecords.push({admission,student:student.name,studentId:student.id,classId:student.classId,className:student.className,status,date});
   renderAttendancePage();
+}
+
+
+/* =========================================================
+   TEACHER GRADE ENTRY
+   ========================================================= */
+async function renderGradeEntryPage() {
+  if (!hasPermission("grade-entry")) return showAccessDenied();
+  const isTeacher = currentUser.role === "teacher";
+  const assignments = teachingAssignments.filter(a => !isTeacher || a.teacher_id === currentUser.id);
+  const pairs = [...new Map(assignments.map(a => [a.class_id+"|"+a.subject_id, {
+    classId:a.class_id, subjectId:a.subject_id,
+    className:a.classes?.name||"Class", subjectName:a.subjects?.name||"Subject"
+  }])).values()];
+  if (!pairs.length) {
+    contentPage.innerHTML='<div class="panel"><h3>No teaching assignments found</h3><p>Your account has not been assigned a class and subject yet. Ask the administrator to configure your teaching assignments.</p></div>';
+    return;
+  }
+  const terms=["Term 1","Term 2","Term 3"], assessments=["cat","exam","test","contest"];
+  contentPage.innerHTML='<div class="page-header"><div><h2>Enter Marks</h2><p>Choose an assigned class and subject, then enter marks in its class register.</p></div></div>'+
+    '<div class="grade-entry-controls panel"><label>Term<select id="gradeTerm">'+terms.map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
+    '<label>Academic year<input id="gradeYear" type="number" min="2000" max="2100" value="'+new Date().getFullYear()+'"></label>'+
+    '<label>Assessment type<select id="gradeAssessment">'+assessments.map(x=>'<option value="'+x+'">'+x.toUpperCase()+'</option>').join("")+'</select></label></div>'+
+    '<div class="grade-assignment-grid">'+pairs.map(p=>'<button type="button" class="grade-assignment-card" data-grade-class="'+escapeHTML(p.classId)+'" data-grade-subject="'+escapeHTML(p.subjectId)+'"><strong>'+escapeHTML(p.className)+'</strong><span>'+escapeHTML(p.subjectName)+'</span><small>Open class register →</small></button>').join("")+'</div><div id="gradeRegister"></div>';
+  const register=document.getElementById("gradeRegister");
+  async function openRegister(pair) {
+    const term=document.getElementById("gradeTerm").value, year=Number(document.getElementById("gradeYear").value), assessment=document.getElementById("gradeAssessment").value;
+    if(!term||!Number.isInteger(year)||year<2000||year>2100){alert("Enter a valid term and academic year.");return;}
+    const roster=students.filter(s=>s.classId===pair.classId).sort((a,b)=>a.name.localeCompare(b.name));
+    if(!roster.length){register.innerHTML='<div class="panel"><p>No students are currently listed in this class.</p></div>';return;}
+    const existing=results.filter(r=>r.classId===pair.classId&&r.subjectId===pair.subjectId&&r.term===term&&Number(r.year)===year&&r.assessmentType===assessment);
+    const oldByStudent=new Map(existing.map(r=>[r.studentId,r]));
+    register.innerHTML='<section class="panel grade-register-panel"><div class="grade-register-heading"><div><h3>'+escapeHTML(pair.className)+' · '+escapeHTML(pair.subjectName)+'</h3><p>'+escapeHTML(term)+' · '+year+' · '+escapeHTML(assessment.toUpperCase())+'</p></div><span>'+roster.length+' students</span></div>'+
+      '<div class="table-wrapper"><table class="grade-register-table"><thead><tr><th>No.</th><th>Admission No.</th><th>Student name</th><th>Marks (0–100)</th><th>Teacher comment</th></tr></thead><tbody>'+
+      roster.map((s,i)=>{const old=oldByStudent.get(s.id);return '<tr><td>'+(i+1)+'</td><td>'+escapeHTML(s.admission)+'</td><td>'+escapeHTML(s.name)+'</td><td><input class="grade-mark-input" type="number" min="0" max="100" step="0.1" inputmode="decimal" data-grade-student="'+escapeHTML(s.id)+'" value="'+(old?escapeHTML(old.marks):'')+'" placeholder="—"></td><td><input type="text" maxlength="500" data-grade-comment="'+escapeHTML(s.id)+'" value="'+escapeHTML(old?.teacherComment||"")+'" placeholder="Optional comment"></td></tr>';}).join("")+
+      '</tbody></table></div><div class="grade-register-actions"><span>Leave a mark blank if the student was not assessed.</span><button type="button" class="primary-button" id="saveGradeRegister">Save marks</button></div></section>';
+    document.getElementById("saveGradeRegister").addEventListener("click",async event=>{
+      const button=event.currentTarget, currentTerm=document.getElementById("gradeTerm").value, currentYear=Number(document.getElementById("gradeYear").value), currentAssessment=document.getElementById("gradeAssessment").value;
+      if(!Number.isInteger(currentYear)||currentYear<2000||currentYear>2100||!currentTerm){alert("Check the term and academic year.");return;}
+      const payload=[];
+      for(const student of roster){
+        const input=register.querySelector('[data-grade-student="'+student.id+'"]'), comment=register.querySelector('[data-grade-comment="'+student.id+'"]')?.value.trim()||"", raw=input?.value.trim()||"";
+        if(raw==="")continue;
+        const score=Number(raw);
+        if(!Number.isFinite(score)||score<0||score>100){alert("Marks must be between 0 and 100. Check "+student.name+".");input?.focus();return;}
+        payload.push({student_id:student.id,subject_id:pair.subjectId,term:currentTerm,academic_year:currentYear,assessment_type:currentAssessment,score,teacher_comment:comment||null,recorded_by:currentUser.id});
+      }
+      if(!payload.length){alert("Enter at least one mark before saving.");return;}
+      button.disabled=true;button.textContent="Saving…";
+      const {error}=await sb.from("results").upsert(payload,{onConflict:"student_id,subject_id,term,academic_year,assessment_type"});
+      if(error){alert("Could not save marks: "+error.message);button.disabled=false;button.textContent="Save marks";return;}
+      const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
+      if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",marks:Number(r.score),grade:letterGrade(Number(r.score))}));
+      alert("Saved "+payload.length+" student mark record(s). They are now included in results and report cards.");
+      await openRegister(pair);
+    });
+  }
+  contentPage.querySelectorAll("[data-grade-class]").forEach(button=>button.addEventListener("click",()=>{
+    const pair=pairs.find(p=>p.classId===button.dataset.gradeClass&&p.subjectId===button.dataset.gradeSubject);
+    if(pair)void openRegister(pair);
+  }));
+  ["gradeTerm","gradeYear","gradeAssessment"].forEach(id=>document.getElementById(id).addEventListener("change",()=>{register.innerHTML="";}));
 }
 
 /* =========================================================
