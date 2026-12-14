@@ -1524,7 +1524,7 @@ function renderResultsPage() {
   const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
   const initialStudentId = visibleStudents[0]?.id || "";
   const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
-  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only test-marked results and test-only subject registrations. Existing school results, genuine subject registrations and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
+  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only test-marked results, test-only subject registrations and test-only entry windows. Existing school results, genuine subject registrations and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
     (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
     '<div class="panel report-controls">' +
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
@@ -1534,18 +1534,23 @@ function renderResultsPage() {
     const clearButton=document.getElementById("clearTestResults");
     const countLabel=document.getElementById("testResultsCount");
     sb.from("results").select("id",{count:"exact",head:true}).eq("is_test_data",true).then(async({count,error})=>{
-      const registrations=await sb.from("student_subjects").select("id",{count:"exact",head:true}).eq("is_test_data",true);
-      if(countLabel)countLabel.textContent=error||registrations.error?" Test-data count unavailable.":" "+(count||0)+" test result(s) and "+(registrations.count||0)+" test subject registration(s) stored.";
+      const [registrations,windows]=await Promise.all([
+        sb.from("student_subjects").select("id",{count:"exact",head:true}).eq("is_test_data",true),
+        sb.from("result_entry_windows").select("id",{count:"exact",head:true}).eq("is_test_data",true)
+      ]);
+      if(countLabel)countLabel.textContent=error||registrations.error||windows.error?" Test-data count unavailable.":" "+(count||0)+" test result(s), "+(registrations.count||0)+" test subject registration(s), and "+(windows.count||0)+" test entry window(s) stored.";
     });
     clearButton?.addEventListener("click",async()=>{
-      const confirmation=prompt('This permanently deletes only test-marked results and test-only subject registrations. Type DELETE TEST RESULTS to continue.');
+      const confirmation=prompt('This permanently deletes only test-marked results, test-only subject registrations and test-only entry windows. Type DELETE TEST RESULTS to continue.');
       if(confirmation!=="DELETE TEST RESULTS")return;
       clearButton.disabled=true;clearButton.textContent="Clearing…";
+      const {data:resultsDeleted,error:resultsError}=await sb.from("results").delete().eq("is_test_data",true).select("id");
+      if(resultsError){alert("Could not clear test results: "+resultsError.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
       const registrations=await sb.from("student_subjects").delete().eq("is_test_data",true).select("id");
-      if(registrations.error){alert("Could not clear test subject registrations: "+registrations.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
-      const {data,error}=await sb.from("results").delete().eq("is_test_data",true).select("id");
-      if(error){alert("Test subject registrations were cleared, but test results could not be cleared: "+error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
-      alert("Deleted "+(data||[]).length+" test result record(s) and "+(registrations.data||[]).length+" test subject registration(s). Genuine records were not touched.");
+      if(registrations.error){alert("Test results were cleared, but test subject registrations could not be cleared: "+registrations.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
+      const windows=await sb.from("result_entry_windows").delete().eq("is_test_data",true).select("id");
+      if(windows.error){alert("Test results and registrations were cleared, but test entry windows could not be cleared: "+windows.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
+      alert("Deleted "+(resultsDeleted||[]).length+" test result(s), "+(registrations.data||[]).length+" test subject registration(s), and "+(windows.data||[]).length+" test entry window(s). Genuine records were not touched.");
       window.location.reload();
     });
   }
