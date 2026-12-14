@@ -1582,7 +1582,8 @@ function renderResultsPage() {
         '<p class="results-merit-note">8-4-4: mean and grade use the best seven registered subjects. CBE: mean is the average of recorded subject averages. TEST labels identify temporary test marks and should not be treated as official results.</p>';
     };
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
-    document.getElementById("printMeritList")?.addEventListener("click",()=>window.print());
+    document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
+    window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
     drawMeritList();
   }
 
