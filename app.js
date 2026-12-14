@@ -1447,8 +1447,8 @@ function renderResultsPage() {
       student_id:studentId,term,academic_year:Number(year),
       class_teacher_comment:classInput.value.trim() || generated.classTeacher,
       principal_comment:currentUser.role==="admin" ? (principalInput?.value.trim() || generated.principal) : (currentNote?.principal_comment || null),
-      class_teacher_name:currentUser.role==="class_teacher" ? (currentUser.full_name || currentUser.name || "Class Teacher") : (currentNote?.class_teacher_name || "Class Teacher"),
-      principal_name:currentUser.role==="admin" ? (currentUser.full_name || currentUser.name || "Principal") : (currentNote?.principal_name || null),
+      class_teacher_name:currentUser.role==="class_teacher" ? (currentUser.username || "Class Teacher") : (currentNote?.class_teacher_name || "Class Teacher"),
+      principal_name:currentUser.role==="admin" ? (currentUser.username || "Principal") : (currentNote?.principal_name || null),
       closing_date:document.getElementById("editReportClosingDate")?.value || null,
       reopening_date:document.getElementById("editReportReopeningDate")?.value || null,
       updated_by:currentUser.id
