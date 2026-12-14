@@ -73,7 +73,7 @@ async function loadSchoolData(role) {
     sb.from("students").select("id, admission_no, full_name, class_id, classes(name, grade, stream)"),
     sb.from("classes").select("id, name, grade, stream, class_teacher_id").order("grade").order("name"),
     sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
-    sb.from("assignments").select("title, due_at, classes(name), subjects(name)"),
+    sb.from("assignments").select("title, due_at, class_id, subject_id, classes(name), subjects(name)"),
     sb.from("announcements").select("id, title, body, audience, created_by, created_at").order("created_at", { ascending: false }),
     sb.from("fee_balances").select("student_id, total_due, total_paid"),
     sb.from("fee_payments").select("id, amount, method, reference, receipt_no, invoice_id, term, academic_year, paid_at, students(admission_no, full_name)").order("paid_at", { ascending: false }),
@@ -81,9 +81,9 @@ async function loadSchoolData(role) {
     sb.from("fee_schedules").select("id, class_id, term, academic_year, title, amount, due_date, is_active, classes(name)").order("created_at", { ascending: false }),
     sb.from("student_attendance").select("status, attendance_date, class_id, students(id, admission_no, full_name, class_id, classes(name))").order("attendance_date", { ascending: false }),
     staff ? sb.from("profiles").select("id, full_name, role").in("role", ["teacher", "class_teacher"]) : Promise.resolve({ data: [] }),
-    sb.from("lessons").select("id, title, video_url, scheduled_at, duration_minutes, classes(name), subjects(name)").order("scheduled_at"),
-    sb.from("revision_materials").select("id, title, file_url, content, classes(name), subjects(name)").order("created_at", { ascending: false }),
-    sb.from("assessments").select("id, title, kind, starts_at, duration_minutes, is_published, classes(name), subjects(name)").eq("kind", "contest").order("starts_at"),
+    sb.from("lessons").select("id, class_id, subject_id, title, video_url, scheduled_at, duration_minutes, classes(name), subjects(name)").order("scheduled_at"),
+    sb.from("revision_materials").select("id, class_id, subject_id, title, file_url, content, classes(name), subjects(name)").order("created_at", { ascending: false }),
+    sb.from("assessments").select("id, class_id, subject_id, title, kind, starts_at, duration_minutes, is_published, classes(name), subjects(name)").eq("kind", "contest").order("starts_at"),
     sb.from("student_documents").select("id, student_id, document_type, object_path, file_name, mime_type, file_size, created_at").order("created_at", { ascending: false }),
     sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name"),
     sb.from("teacher_assignments").select("id, teacher_id, class_id, subject_id, classes(id, name), subjects(id, name)")
@@ -1578,7 +1578,7 @@ async function renderExaminationsPage(){
  try{
   const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
   if(result.error)throw result.error;
-  const rows=result.data||[];let attempts=[];
+  const rows=(result.data||[]).filter(r=>currentUser.role==="admin" || (currentUser.role==="class_teacher" ? assignedClassIds().has(r.class_id) : currentUser.role==="teacher" ? teacherCanAccessPair(r.class_id,r.subject_id) : true));let attempts=[];
   if(!isStaff&&rows.length){
    const ar=await sb.from("attempts").select("id,assessment_id,started_at,deadline_at,submitted_at,auto_submitted,answers,score").in("assessment_id",rows.map(r=>r.id));
    if(ar.error)throw ar.error;attempts=ar.data||[];
@@ -1595,7 +1595,7 @@ async function renderExaminationsPage(){
   if(isStaff){
    const [classRows,subjectRows]=await Promise.all([sb.from("classes").select("id,name").order("name"),sb.from("subjects").select("id,name").order("name")]);
    if(classRows.error||subjectRows.error)throw classRows.error||subjectRows.error;
-   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><label>Questions (JSON array)<textarea name="questions" rows="8" required placeholder=\'[{"prompt":"What is 2 + 2?","options":["3","4","5"],"correct_answer":"4","marks":1}]\'></textarea></label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><button type="submit" class="primary-button">Create examination</button></form>';
+   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.filter(c=>currentUser.role==="admin"||assignedClassIds().has(c.id)).map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.filter(s=>currentUser.role==="admin"||currentUser.role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><label>Questions (JSON array)<textarea name="questions" rows="8" required placeholder=\'[{"prompt":"What is 2 + 2?","options":["3","4","5"],"correct_answer":"4","marks":1}]\'></textarea></label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><button type="submit" class="primary-button">Create examination</button></form>';
   }
   host.innerHTML=staffForm+'<div class="learning-grid">'+(cards||'<div class="panel"><h3>No examinations available</h3><p>Published examinations will appear here.</p></div>')+'</div>';
   host.querySelectorAll("[data-begin-exam]").forEach(b=>b.addEventListener("click",()=>void openSecureExam(rows.find(r=>r.id===b.dataset.beginExam),null)));
@@ -1713,6 +1713,7 @@ async function renderAssignmentsPage() {
       event.preventDefault();
       const button=createForm.querySelector('button[type="submit"]'); button.disabled=true;
       const data=Object.fromEntries(new FormData(createForm).entries());
+      if(role!=="admin"&&!teacherCanAccessPair(data.class_id,data.subject_id)){alert("You can only publish assignments for your assigned class and subject.");button.disabled=false;return;}
       const {error:insertError}=await sb.from("assignments").insert({
         title:data.title.trim(), instructions:data.instructions.trim(), class_id:data.class_id,
         subject_id:data.subject_id, due_at:new Date(data.due_at).toISOString(), created_by:currentUser.id
