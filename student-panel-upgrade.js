@@ -17,24 +17,34 @@
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[ch]));
 
+  let resolvedStudentRecord = null;
+
   function currentStudent() {
-    return (students || []).find(s => s.profileId === currentUser?.id) ||
+    return resolvedStudentRecord ||
+      (students || []).find(s => s.profileId === currentUser?.id) ||
       (students || []).find(s => s.id && s.profile_id === currentUser?.id) || null;
   }
 
   async function resolveStudent() {
-    const local = currentStudent();
-    if (local) return local;
+    if (resolvedStudentRecord) return resolvedStudentRecord;
+    const local = (students || []).find(s => s.profileId === currentUser?.id) ||
+      (students || []).find(s => s.id && s.profile_id === currentUser?.id) || null;
+    if (local) {
+      resolvedStudentRecord = local;
+      return local;
+    }
+    if (!currentUser?.id) return null;
     const {data,error}=await sb.from("students")
       .select("id,admission_no,full_name,class_id,classes(name,grade,stream)")
       .eq("profile_id",currentUser.id).maybeSingle();
     if(error) throw error;
     if(!data) return null;
-    return {
+    resolvedStudentRecord = {
       id:data.id, admission:data.admission_no, name:data.full_name,
       classId:data.class_id, className:data.classes?.name || "Class",
       grade:data.classes?.grade || null, stream:data.classes?.stream || ""
     };
+    return resolvedStudentRecord;
   }
 
   function ensureBottomNav() {
@@ -110,10 +120,10 @@
     document.body.classList.add("student-mode");
   }
 
-  function renderStudentProgress() {
+  async function renderStudentProgress() {
     if(currentUser?.role!=="student") return;
-    const student=currentStudent();
-    const own=(results||[]).filter(r=>!student || r.studentId===student.id);
+    const student=await resolveStudent();
+    const own=(results||[]).filter(r=>student && r.studentId===student.id);
     const bySubject=new Map();
     own.forEach(r=>{
       const arr=bySubject.get(r.subject)||[];
@@ -183,7 +193,10 @@
       document.querySelectorAll(".nav-item").forEach(item=>item.classList.remove("active"));
       document.getElementById("pageTitle").textContent="My progress";
       document.getElementById("welcomeMessage").textContent="Track your learning journey.";
-      renderStudentProgress();
+      void renderStudentProgress().catch(error => {
+        console.error("Could not load student progress:", error);
+        contentPage.innerHTML='<div class="panel"><h3>Progress unavailable</h3><p>Your student record could not be verified. Please contact the school administrator.</p></div>';
+      });
       return;
     }
     if(currentUser?.role==="student" && page==="documents") {
