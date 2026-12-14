@@ -1373,7 +1373,7 @@ function renderResultsPage() {
     const grouped=new Map();
     classRows.forEach(r=>{const list=grouped.get(r.studentId)||[];list.push(r.marks);grouped.set(r.studentId,list);});
     const positions=[...grouped.entries()].map(([id,marks])=>({id,average:marks.reduce((a,b)=>a+b,0)/marks.length})).sort((a,b)=>b.average-a.average);
-    const canRank=currentUser.role==="admin"||currentUser.role==="teacher";
+    const canRank=["admin","teacher","class_teacher"].includes(currentUser.role);
     const position=canRank?positions.findIndex(x=>x.id===studentId)+1:0;
     const gradeGroups=new Map();
     gradeRows.forEach(r=>{const list=gradeGroups.get(r.studentId)||[];list.push(r.marks);gradeGroups.set(r.studentId,list);});
