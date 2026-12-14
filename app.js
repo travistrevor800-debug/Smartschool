@@ -1334,11 +1334,14 @@ async function renderGradeEntryPage() {
   if (!hasPermission("grade-entry")) return showAccessDenied();
   const isAdmin = currentUser.role === "admin";
   const isTeacher = currentUser.role === "teacher";
-  const sourceAssignments = teachingAssignments.filter(a => isAdmin || (isTeacher && a.teacher_id === currentUser.id));
-  const pairs = [...new Map(sourceAssignments.map(a => [a.class_id+"|"+a.subject_id, {
-    classId:a.class_id, subjectId:a.subject_id,
-    className:a.classes?.name||"Class", subjectName:a.subjects?.name||"Subject"
-  }])).values()];
+  let pairs=[];
+  if(isAdmin){
+    const {data:subjectOptions,error:subjectError}=await sb.from("subjects").select("id,name").order("name");
+    if(subjectError){contentPage.innerHTML='<div class="panel"><p>Could not load subjects: '+escapeHTML(subjectError.message)+'</p></div>';return;}
+    pairs=classRecords.flatMap(c=>(subjectOptions||[]).map(subject=>({classId:c.id,subjectId:subject.id,className:c.name,subjectName:subject.name})));
+  }else if(isTeacher){
+    pairs=[...new Map(teachingAssignments.filter(a=>a.teacher_id===currentUser.id).map(a=>[a.class_id+"|"+a.subject_id,{classId:a.class_id,subjectId:a.subject_id,className:a.classes?.name||"Class",subjectName:a.subjects?.name||"Subject"}])).values()];
+  }
   if (!pairs.length) {
     contentPage.innerHTML='<div class="panel"><h3>No teaching assignments found</h3><p>No class and subject combinations are available for results entry. Ask the administrator to configure teacher assignments.</p></div>';
     return;
