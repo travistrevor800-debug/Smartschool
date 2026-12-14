@@ -1430,8 +1430,38 @@ function renderResultsPage() {
       '</tbody></table></div><section class="report-lower-grid"><div><h3 class="report-section-title">PERFORMANCE BY SUBJECT</h3><div class="report-chart">' +
       rows.map(r=>'<div class="report-bar-row"><span>'+escapeHTML(r.subject)+'</span><div><i style="width:'+Math.max(0,Math.min(100,r.marks))+'%"></i></div><b>'+r.marks.toFixed(0)+'%</b></div>').join("") +
       '</div></div><div class="report-remarks"><h3 class="report-section-title">TEACHER & PRINCIPAL REMARKS</h3><p><b>'+escapeHTML(note?.class_teacher_name||"Class Teacher")+'</b><br>'+escapeHTML(note?.class_teacher_comment||generatedOverallRemarks(average).classTeacher)+'</p><p><b>'+escapeHTML(note?.principal_name||"Principal")+'</b><br>'+escapeHTML(note?.principal_comment||generatedOverallRemarks(average).principal)+'</p></div></section>' +
-      '<footer class="report-footer"><div><b>Closing date:</b> '+escapeHTML(note?.closing_date||"Not set")+'<br><b>Reopening date:</b> '+escapeHTML(note?.reopening_date||"Not set")+'</div><div class="report-signature">Class teacher signature: ____________________<br>Principal signature: ____________________</div></footer></article>';
+      '<footer class="report-footer"><div><b>Closing date:</b> '+escapeHTML(note?.closing_date||"Not set")+'<br><b>Reopening date:</b> '+escapeHTML(note?.reopening_date||"Not set")+'</div><div class="report-signature">Class teacher signature: ____________________<br>Principal signature: ____________________</div></footer></article>' +
+      (["admin","class_teacher"].includes(currentUser.role) ? '<section class="panel report-comment-editor"><h3>Edit and approve report remarks</h3><p>Generated remarks are suggestions. Review and save the approved wording for this student, term and year.</p><label>Class teacher remark<textarea id="editClassTeacherRemark" maxlength="1500" '+(currentUser.role==="class_teacher"?"":"")+'>'+escapeHTML(note?.class_teacher_comment||generatedOverallRemarks(average).classTeacher)+'</textarea></label>' +
+      (currentUser.role==="admin" ? '<label>Principal remark<textarea id="editPrincipalRemark" maxlength="1500">'+escapeHTML(note?.principal_comment||generatedOverallRemarks(average).principal)+'</textarea></label>' : '') +
+      '<div class="report-comment-dates"><label>Closing date<input id="editReportClosingDate" type="date" value="'+escapeHTML(note?.closing_date||"")+'"></label><label>Reopening date<input id="editReportReopeningDate" type="date" value="'+escapeHTML(note?.reopening_date||"")+'"></label></div><button type="button" class="primary-button" id="saveReportRemarks">Save approved remarks</button></section>' : '');
   };
+  contentPage.addEventListener("click", async event => {
+    if (event.target?.id !== "saveReportRemarks") return;
+    const button=event.target;
+    const classInput=document.getElementById("editClassTeacherRemark");
+    const principalInput=document.getElementById("editPrincipalRemark");
+    if (!classInput) return;
+    const currentNote=reportCardComments.find(x=>x.student_id===studentId && x.term===term && String(x.academic_year)===year);
+    const generated=generatedOverallRemarks(average);
+    const payload={
+      student_id:studentId,term,academic_year:Number(year),
+      class_teacher_comment:classInput.value.trim() || generated.classTeacher,
+      principal_comment:currentUser.role==="admin" ? (principalInput?.value.trim() || generated.principal) : (currentNote?.principal_comment || null),
+      class_teacher_name:currentUser.role==="class_teacher" ? (currentUser.full_name || currentUser.name || "Class Teacher") : (currentNote?.class_teacher_name || "Class Teacher"),
+      principal_name:currentUser.role==="admin" ? (currentUser.full_name || currentUser.name || "Principal") : (currentNote?.principal_name || null),
+      closing_date:document.getElementById("editReportClosingDate")?.value || null,
+      reopening_date:document.getElementById("editReportReopeningDate")?.value || null,
+      updated_by:currentUser.id
+    };
+    button.disabled=true;button.textContent="Saving…";
+    const {error}=await sb.from("report_card_comments").upsert(payload,{onConflict:"student_id,term,academic_year"});
+    if(error){alert("Could not save report remarks: "+error.message);button.disabled=false;button.textContent="Save approved remarks";return;}
+    const {data,error:refreshError}=await sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name");
+    if(refreshError){alert("Remarks were saved, but the report could not refresh: "+refreshError.message);return;}
+    reportCardComments=data||[];
+    alert("Approved report remarks saved successfully.");
+    await draw();
+  });
   document.getElementById("reportTerm").addEventListener("change",draw);
   document.getElementById("reportYear").addEventListener("change",draw);
   document.getElementById("reportStudent")?.addEventListener("change",draw);
