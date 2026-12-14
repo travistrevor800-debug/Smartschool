@@ -1153,24 +1153,54 @@ function renderClassRoster(classRecord) {
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
   contentPage.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h2>${escapeHTML(classRecord.name)} — Class List</h2>
-        <p>${roster.length} student(s) available in this class.</p>
+    <section id="printableClassRegister" class="class-register-print-area">
+      <header class="class-register-heading">
+        <h2>KIRIMUNGE SENIOR SCHOOL</h2>
+        <h3>CLASS STUDENT REGISTER</h3>
+        <p><strong>Class:</strong> ${escapeHTML(classRecord.name)}
+          <span><strong>Academic Year:</strong> __________________</span>
+          <span><strong>Term:</strong> __________________</span>
+        </p>
+      </header>
+      <div class="class-register-toolbar no-print">
+        <div>
+          <h2>${escapeHTML(classRecord.name)} — Class List</h2>
+          <p>${roster.length} student(s) in this class.</p>
+        </div>
+        <div class="class-register-actions">
+          <button type="button" class="secondary-button" id="backToClasses">← All classes</button>
+          <button type="button" class="primary-button" id="printClassRegister">Print class list</button>
+        </div>
       </div>
-      <button type="button" class="secondary-button" id="backToClasses">← All classes</button>
-    </div>
-    <div class="panel">
-      <label for="classRosterSearch">Search this class</label>
-      <input id="classRosterSearch" type="search" placeholder="Search by student name or admission number">
-      <div class="table-wrapper">
-        <table>
-          <thead><tr><th>No.</th><th>Admission number</th><th>Student name</th><th>Class</th></tr></thead>
+      <div class="class-register-filters no-print">
+        <label for="classRosterSearch">Search this class</label>
+        <input id="classRosterSearch" type="search" placeholder="Search by student name or admission number">
+        <p id="classRosterCount" class="muted"></p>
+      </div>
+      <div class="table-wrapper class-register-table-wrap">
+        <table class="class-register-table">
+          <thead>
+            <tr>
+              <th>No.</th>
+              <th>Admission No.</th>
+              <th>Student Full Name</th>
+              <th>Gender</th>
+              <th>Date of Birth</th>
+              <th>Parent / Guardian Name</th>
+              <th>Parent / Guardian Contact</th>
+              <th>Residence</th>
+              <th>Signature / Remarks</th>
+            </tr>
+          </thead>
           <tbody id="classRosterRows"></tbody>
         </table>
       </div>
-      <p id="classRosterCount" class="muted"></p>
-    </div>
+      <footer class="class-register-footer">
+        <span>Class Teacher: __________________________________</span>
+        <span>Signature: __________________________</span>
+        <span>Date: __________________</span>
+      </footer>
+    </section>
   `;
 
   const search = document.getElementById("classRosterSearch");
@@ -1188,17 +1218,22 @@ function renderClassRoster(classRecord) {
         <td>${index + 1}</td>
         <td>${escapeHTML(student.admission)}</td>
         <td>${escapeHTML(student.name)}</td>
-        <td>${escapeHTML(classRecord.name)}</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
       </tr>
-    `).join("") || '<tr><td colspan="4">No students found in this class.</td></tr>';
+    `).join("") || '<tr><td colspan="9">No students found in this class.</td></tr>';
     count.textContent = `${visible.length} of ${roster.length} students shown`;
   };
 
   search.addEventListener("input", drawRoster);
   drawRoster();
   document.getElementById("backToClasses").addEventListener("click", renderClassesPage);
+  document.getElementById("printClassRegister").addEventListener("click", () => window.print());
 }
-
 
 /* =========================================================
    ATTENDANCE
