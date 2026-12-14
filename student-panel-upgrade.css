@@ -110,3 +110,14 @@ body.student-mode #dashboardPage,body.student-mode #contentPage{max-width:860px;
 .grade-register-table .grade-mark-input{max-width:120px}
 .grade-register-actions{padding-top:16px}.grade-register-actions span{font-size:.85rem;opacity:.72}
 @media(max-width:640px){.grade-entry-controls{display:grid;grid-template-columns:1fr 1fr}.grade-register-actions{align-items:stretch;flex-direction:column}.grade-register-actions button{width:100%}}
+
+
+/* Editable, approval-ready report-card remarks */
+.report-comment-editor{margin-top:18px;display:grid;gap:12px}
+.report-comment-editor h3{margin:0}
+.report-comment-editor p{margin:0;color:var(--muted,#64748b);font-size:.92rem}
+.report-comment-editor label{display:grid;gap:6px;font-weight:600}
+.report-comment-editor textarea{width:100%;min-height:92px;padding:11px;border:1px solid var(--border,#cbd5e1);border-radius:9px;font:inherit;resize:vertical}
+.report-comment-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.report-comment-dates input{width:100%;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font:inherit}
+@media print{.report-comment-editor{display:none!important}}
