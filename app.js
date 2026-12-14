@@ -35,6 +35,7 @@ const quickActions =
    ========================================================= */
 
 let currentUser = null;
+const DEVELOPER_ACCOUNT_ID = "e3f62671-1e15-41a3-aa79-2d8539cacb25";
 
 
 
@@ -290,7 +291,8 @@ const rolePermissions = {
     "assignments",
     "announcements",
     "fees",
-    "notifications"
+    "notifications",
+    "developer-admins"
   ]
 
 };
@@ -357,7 +359,8 @@ const pageInfo = {
   notifications: {
     title: "Notifications",
     description: "School notifications."
-  }
+  },
+  "developer-admins": { title: "Administrator Accounts", description: "Create school administrator accounts. Developer-only controls." }
 
 };
 
@@ -508,7 +511,7 @@ function applyRoleAccess() {
 
     const page = item.dataset.page;
 
-    if (allowed.includes(page)) {
+    if (allowed.includes(page) && (page !== "developer-admins" || currentUser.isDeveloper)) {
 
       item.style.display = "";
 
@@ -624,15 +627,16 @@ async function completeAuthenticatedLogin(user, loginIdentity, chosenRole) {
   }
 
   await loadSchoolData(role);
-  const displayName = profile.full_name || loginIdentity;
-  currentUser = { username: displayName, role, id: user.id };
+  const isDeveloper = user.id === DEVELOPER_ACCOUNT_ID;
+  const displayName = isDeveloper ? "Developer" : (profile.full_name || loginIdentity);
+  currentUser = { username: displayName, role, id: user.id, isDeveloper };
   restrictStaffDataToAssignments();
 
   profileName.textContent = displayName;
-  profileRole.textContent = roleName(role);
+  profileRole.textContent = isDeveloper ? "Developer" : roleName(role);
   profileAvatar.textContent = displayName.charAt(0).toUpperCase();
   welcomeMessage.textContent =
-    `Welcome, ${displayName}. You are logged in as a ${roleName(role)}.`;
+    `Welcome, ${displayName}. You are logged in as ${isDeveloper ? "the Developer" : "a " + roleName(role)}.`;
 
   const firstLoginForm = document.getElementById("firstLoginPasswordForm");
   if (firstLoginForm) firstLoginForm.remove();
@@ -822,6 +826,11 @@ function showPage(page) {
      HARD PERMISSION CHECK
   */
 
+  if (page === "developer-admins" && !currentUser?.isDeveloper) {
+    alert("Developer access only.");
+    return;
+  }
+
   if (page !== "dashboard") {
 
     if (!currentUser) {
@@ -933,6 +942,9 @@ function showPage(page) {
 
     case "notifications":
       renderNotificationsPage();
+      break;
+    case "developer-admins":
+      renderDeveloperAdminPage();
       break;
 
   }
@@ -1106,9 +1118,43 @@ async function openStudentDocuments(studentId) {
   }));
 }
 
+
+function renderDeveloperAdminPage() {
+  if (!currentUser?.isDeveloper) return showAccessDenied();
+  contentPage.innerHTML = `
+    <div class="page-header"><div><h2>Administrator Accounts</h2><p>Create school administrator accounts. These accounts cannot access Developer controls.</p></div></div>
+    <div class="panel" style="max-width:680px">
+      <h3>Add an Administrator</h3>
+      <form id="createSchoolAdminForm" class="entry-form">
+        <label>Administrator full name<input name="full_name" type="text" autocomplete="name" required maxlength="120"></label>
+        <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+        <label>Temporary password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="primary-button">Create Administrator</button>
+      </form>
+      <p class="muted">Only this Developer account can create Administrator accounts. Each administrator signs in using their own email and password.</p>
+    </div>
+  `;
+  const form=document.getElementById("createSchoolAdminForm");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!currentUser?.isDeveloper){alert("Developer access only.");return;}
+    const button=form.querySelector("button[type=submit]");button.disabled=true;
+    const payload=Object.fromEntries(new FormData(form).entries());
+    try{
+      const {data,error}=await sb.functions.invoke("create-user",{body:{role:"admin",full_name:payload.full_name.trim(),email:payload.email.trim(),password:payload.password}});
+      if(error)throw new Error(error.message||"Could not create administrator.");
+      if(data?.error)throw new Error(data.error);
+      alert("Administrator account created successfully. Share the login details securely with the administrator.");
+      form.reset();
+    }catch(err){alert("Administrator creation failed: "+(err.message||err));}
+    finally{button.disabled=false;}
+  });
+}
+
 /* =========================================================
    TEACHERS
    ========================================================= */
+
 
 function renderTeachersPage() {
 
