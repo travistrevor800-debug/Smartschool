@@ -219,6 +219,7 @@ const rolePermissions = {
 };
 
 rolePermissions.student.push("lessons","contests","examinations");
+rolePermissions.admin.push("lessons","contests","examinations");
 
 /* =========================================================
    PAGE INFORMATION
@@ -1605,6 +1606,7 @@ async function renderExaminationsPage(){
    event.preventDefault();const button=form.querySelector("button[type=submit]");button.disabled=true;
    try{
     const v=Object.fromEntries(new FormData(form).entries()),questions=JSON.parse(v.questions);
+    if(!teacherCanAccessPair(v.class_id,v.subject_id))throw new Error("You can only create an examination for a class and subject assigned to your account.");
     if(!Array.isArray(questions)||!questions.length)throw new Error("Add at least one question.");
     questions.forEach((q,i)=>{
      if(!q.prompt||!Array.isArray(q.options)||!q.options.length||!q.correct_answer)throw new Error("Question "+(i+1)+" needs a prompt, options and correct_answer.");
