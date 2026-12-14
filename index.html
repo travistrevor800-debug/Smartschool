@@ -13,7 +13,7 @@
   <link rel="icon" href="/icons/smartschool-192.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/smartschool-192.svg">
   <title>Kirimunge Senior School Management System</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css">\n  <link rel="stylesheet" href="student-panel-upgrade.css">
 </head>
 
 <body>
@@ -35,6 +35,7 @@
           <option value="">Select your role</option>
           <option value="student">Student</option>
           <option value="teacher">Teacher</option>
+          <option value="class_teacher">Class Teacher</option>
           <option value="parent">Parent</option>
           <option value="admin">Administrator</option>
         </select>
@@ -107,6 +108,9 @@
 
         <button class="nav-item" data-page="results">
           📝 <span>Results & Report Cards</span>
+        </button>
+        <button class="nav-item" data-page="grade-entry">
+          ✍️ <span>Enter Marks</span>
         </button>
         <button class="nav-item" data-page="lessons">🎓 <span>Lessons & Materials</span></button>
         <button class="nav-item" data-page="contests">🏆 <span>Competitions</span></button>
@@ -468,7 +472,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js"></script>\n  <script src="student-panel-upgrade.js"></script>
   <script src="admin-forms.js"></script>
   <script src="assistant.js"></script>
   <script src="pwa.js"></script>
