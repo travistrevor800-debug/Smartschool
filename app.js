@@ -140,7 +140,7 @@ async function loadSchoolData(role) {
   const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching, enrolments] = await Promise.all([
     sb.from("students").select("id, admission_no, full_name, class_id, classes(name, grade, stream)"),
     sb.from("classes").select("id, name, grade, stream, class_teacher_id").order("grade").order("name"),
-    sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
+    sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, is_test_data, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
     sb.from("assignments").select("title, due_at, class_id, subject_id, classes(name), subjects(name)"),
     sb.from("announcements").select("id, title, body, audience, created_by, created_at").order("created_at", { ascending: false }),
     sb.from("fee_balances").select("student_id, total_due, total_paid"),
@@ -1435,7 +1435,7 @@ async function renderGradeEntryPage() {
       button.disabled=true;button.textContent="Saving…";
       const {error}=await sb.from("results").upsert(payload,{onConflict:"student_id,subject_id,term,academic_year,assessment_type"});
       if(error){alert("Could not save marks: "+error.message);button.disabled=false;button.textContent="Save marks";return;}
-      const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
+      const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,is_test_data,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
       if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",isTestData:r.is_test_data===true,marks:Number(r.score),grade:letterGrade(Number(r.score),r.students?.classes||{})}));
       alert("Saved "+payload.length+" student mark record(s).");
       await openRegister(pair);
