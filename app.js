@@ -1602,7 +1602,7 @@ function renderResultsPage() {
       let previous=null,rank=0;const quote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
       const lines=[["Position","Admission No.","Student Name","Class","Term","Academic Year","Mean Score","Grade","Points","Subjects","Record Type"].map(quote).join(",")];
       entries.forEach((entry,index)=>{if(entry.mean!==previous){rank=index+1;previous=entry.mean;}lines.push([rank,entry.student.admission,entry.student.name,className,term,year,entry.mean===null?"":entry.mean.toFixed(2),entry.grade,entry.points,entry.subjects,entry.test?"TEST":"Official"].map(quote).join(","));});
-      const blob=new Blob(["\\uFEFF"+lines.join("\\r\\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+      const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
       link.href=url;link.download="Merit-List-"+className.replace(/[^a-z0-9]+/gi,"-")+"-"+term+"-"+year+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
     });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
