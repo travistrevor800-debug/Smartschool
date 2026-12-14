@@ -18,26 +18,33 @@
   }[ch]));
 
   let resolvedStudentRecord = null;
+  let resolvedStudentUserId = null;
 
   function currentStudent() {
-    return resolvedStudentRecord ||
-      (students || []).find(s => s.profileId === currentUser?.id) ||
+    if (resolvedStudentUserId === currentUser?.id) return resolvedStudentRecord;
+    return (students || []).find(s => s.profileId === currentUser?.id) ||
       (students || []).find(s => s.id && s.profile_id === currentUser?.id) || null;
   }
 
   async function resolveStudent() {
+    const userId = currentUser?.id;
+    if (!userId) return null;
+    if (resolvedStudentUserId !== userId) {
+      resolvedStudentRecord = null;
+      resolvedStudentUserId = userId;
+    }
     if (resolvedStudentRecord) return resolvedStudentRecord;
-    const local = (students || []).find(s => s.profileId === currentUser?.id) ||
-      (students || []).find(s => s.id && s.profile_id === currentUser?.id) || null;
+    const local = (students || []).find(s => s.profileId === userId) ||
+      (students || []).find(s => s.id && s.profile_id === userId) || null;
     if (local) {
       resolvedStudentRecord = local;
       return local;
     }
-    if (!currentUser?.id) return null;
     const {data,error}=await sb.from("students")
       .select("id,admission_no,full_name,class_id,classes(name,grade,stream)")
-      .eq("profile_id",currentUser.id).maybeSingle();
+      .eq("profile_id",userId).maybeSingle();
     if(error) throw error;
+    if(currentUser?.id !== userId) return null;
     if(!data) return null;
     resolvedStudentRecord = {
       id:data.id, admission:data.admission_no, name:data.full_name,
