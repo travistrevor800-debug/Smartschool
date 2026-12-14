@@ -647,3 +647,28 @@ tbody tr:hover { background: #f8f9fc; }
     print-color-adjust: exact !important;
   }
 }
+
+
+/* Admin results merit list */
+.results-merit-panel{margin:16px 0}
+.results-merit-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.results-merit-heading h3{margin:0 0 5px}
+.results-merit-heading p,.results-merit-note{color:var(--muted);font-size:.88rem;margin:0}
+.results-merit-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.results-merit-filters label{display:grid;gap:6px;font-weight:600}
+.results-merit-filters select{min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.results-merit-meta{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:12px 0;font-size:.9rem}
+.results-merit-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.results-merit-table th,.results-merit-table td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.results-merit-table th{background:var(--surface-soft,#f3f5f8);font-weight:700}
+.merit-test-label{display:inline-block;padding:2px 6px;border-radius:4px;background:#fff0c2;color:#805600;font-size:.72rem;font-weight:800}
+.results-merit-note{margin-top:12px;line-height:1.5}
+@media(max-width:720px){.results-merit-filters{grid-template-columns:1fr}.results-merit-heading{align-items:flex-start;flex-direction:column}.results-merit-table{font-size:.78rem}.results-merit-table th,.results-merit-table td{padding:8px 6px}}
+@media print{
+  body.print-merit-list .sidebar,body.print-merit-list .topbar,body.print-merit-list .page-header,body.print-merit-list #testResultsCleanup,body.print-merit-list .subject-registration-panel,body.print-merit-list .report-controls,body.print-merit-list #reportCardOutput{display:none!important}
+  body.print-merit-list #resultsMeritList{display:block!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important}
+  body.print-merit-list .results-merit-filters{display:none!important}
+  body.print-merit-list #contentPage{display:block!important;padding:0!important;margin:0!important}
+  body.print-merit-list .results-merit-table{font-size:9pt!important}
+  body.print-merit-list .results-merit-table th,body.print-merit-list .results-merit-table td{padding:6px!important}
+}

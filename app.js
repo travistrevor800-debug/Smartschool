@@ -1531,6 +1531,62 @@ function renderResultsPage() {
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
     '<label>Term<select id="reportTerm">' + terms.map(t=>'<option value="' + escapeHTML(t) + '">' + escapeHTML(t) + '</option>').join("") + '</select></label>' +
     '<label>Academic year<select id="reportYear">' + years.map(y=>'<option value="' + escapeHTML(y) + '">' + escapeHTML(y) + '</option>').join("") + '</select></label></div><div id="reportCardOutput"></div>';
+
+  if (currentUser.role === "admin") {
+    const meritClasses=[...classRecords].sort((a,b)=>a.name.localeCompare(b.name));
+    const meritHost=document.createElement("section");
+    meritHost.className="panel results-merit-panel";
+    meritHost.id="resultsMeritList";
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Results Merit List</h3><p>Rank students by their term performance within the selected class.</p></div><button type="button" class="secondary-button" id="printMeritList">Print merit list</button></div>'+
+      '<div class="results-merit-filters"><label>Class<select id="meritClass">'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
+      '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
+      '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
+      '<div id="meritListOutput" aria-live="polite"></div>';
+    const cleanup=document.getElementById("testResultsCleanup");
+    if(cleanup)cleanup.insertAdjacentElement("afterend",meritHost);else contentPage.prepend(meritHost);
+    const meritValue=id=>document.getElementById(id)?.value||"";
+    const drawMeritList=()=>{
+      const classId=meritValue("meritClass"),term=meritValue("meritTerm"),year=meritValue("meritYear");
+      const host=document.getElementById("meritListOutput");
+      const classRecord=meritClasses.find(c=>c.id===classId);
+      if(!host)return;
+      if(!classId||!term||!year){host.innerHTML='<p class="empty-state">Select a class, term and academic year to view the merit list.</p>';return;}
+      const ranked=students.filter(s=>s.classId===classId).map(student=>{
+        const registered=new Set(studentSubjectEnrollments.filter(e=>e.student_id===student.id).map(e=>e.subject_id));
+        let rows=results.filter(r=>r.studentId===student.id&&r.classId===classId&&r.term===term&&String(r.year)===year&&Number.isFinite(r.marks));
+        if(!isCbeClass(student))rows=rows.filter(r=>registered.has(r.subjectId));
+        const subjectMarks=new Map();
+        rows.forEach(r=>{const values=subjectMarks.get(r.subjectId)||[];values.push(r.marks);subjectMarks.set(r.subjectId,values);});
+        const averages=[...subjectMarks.entries()].map(([id,values])=>({id,mark:values.reduce((a,b)=>a+b,0)/values.length,name:(subjectCatalog.find(x=>x.id===id)?.name||"").trim().toLowerCase()}));
+        if(!averages.length)return null;
+        if(isCbeClass(student)){
+          const mean=averages.reduce((n,x)=>n+x.mark,0)/averages.length;
+          return {student,mean,grade:legacyLetterGrade(mean),points:null,subjects:averages.length,test:rows.some(r=>r.isTestData)};
+        }
+        const selected=kcseBestSeven(averages.map(x=>({id:x.id,name:x.name,mark:x.mark,points:KCSE_GRADE_POINTS[kcseSubjectGrade(x.mark)]||0})));
+        if(selected?.selected?.length!==7)return {student,mean:null,grade:"X",points:selected?.aggregatePoints??null,subjects:averages.length,test:rows.some(r=>r.isTestData)};
+        const points=selected.aggregatePoints,meanPoints=points/7;
+        const mean=selected.selected.reduce((n,x)=>n+x.mark,0)/7;
+        return {student,mean,grade:kcseMeanGrade(meanPoints),points,subjects:averages.length,test:rows.some(r=>r.isTestData)};
+      }).filter(Boolean).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||a.student.name.localeCompare(b.student.name));
+      const valid=ranked.filter(x=>x.mean!==null);
+      if(!ranked.length){host.innerHTML='<p class="empty-state">No recorded marks for this class, term and academic year.</p>';return;}
+      let previous=null,rank=0;
+      previous=null;rank=0;
+      const body=ranked.map((entry,index)=>{
+        if(entry.mean!==previous){rank=index+1;previous=entry.mean;}
+        return '<tr><td>'+rank+'</td><td>'+escapeHTML(entry.student.admission)+'</td><td>'+escapeHTML(entry.student.name)+'</td><td>'+(entry.mean===null?'X':entry.mean.toFixed(2)+'%')+'</td><td><strong>'+escapeHTML(entry.grade)+'</strong></td><td>'+(entry.points===null?'—':entry.points)+'</td><td>'+entry.subjects+'</td><td>'+(entry.test?'<span class="merit-test-label">TEST</span>':'Official')+'</td></tr>';
+      }).join("");
+      host.innerHTML='<div class="results-merit-meta"><strong>'+escapeHTML(classRecord?.name||"Selected class")+'</strong><span>'+escapeHTML(term)+' · '+escapeHTML(year)+'</span><span>'+ranked.length+' student(s) with marks</span></div>'+
+        '<div class="table-wrapper"><table class="results-merit-table"><thead><tr><th>Position</th><th>Admission No.</th><th>Student name</th><th>Mean score</th><th>Grade</th><th>Points</th><th>Subjects</th><th>Record type</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+        '<p class="results-merit-note">8-4-4: mean and grade use the best seven registered subjects. CBE: mean is the average of recorded subject averages. TEST labels identify temporary test marks and should not be treated as official results.</p>';
+    };
+    ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
+    document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
+    window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
+    drawMeritList();
+  }
+
   if (currentUser.role === "admin") {
     const clearButton=document.getElementById("clearTestResults");
     const countLabel=document.getElementById("testResultsCount");
