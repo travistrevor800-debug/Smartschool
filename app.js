@@ -61,6 +61,39 @@ function letterGrade(marks) {
   return "E";
 }
 
+function isCbeClass(studentOrClass) {
+  const value = String(studentOrClass?.grade || studentOrClass?.classGrade || studentOrClass?.className || studentOrClass || "").toLowerCase();
+  return /grade\\s*(10|11|12)|senior school|junior school/.test(value);
+}
+function generatedSubjectRemark(score, cbe=false) {
+  if (cbe) {
+    if (score >= 90) return "Exceptional achievement; demonstrates outstanding understanding and applies competencies independently. Sustain this excellent standard.";
+    if (score >= 75) return "Very strong achievement; grasps concepts quickly and applies skills confidently. Extend learning through more challenging tasks.";
+    if (score >= 60) return "Good achievement; demonstrates sound understanding. Strengthen consistency and practise applying skills in new situations.";
+    if (score >= 45) return "Developing achievement; some concepts are understood, but more guided practice and active participation are needed.";
+    if (score >= 30) return "Approaching expectations; requires focused support, regular practice and timely completion of learning activities.";
+    return "Below expectations; requires immediate support, close guidance and a structured plan to build foundational competencies.";
+  }
+  if (score >= 80) return "Exemplary mastery of subject concepts; keep up the outstanding work.";
+  if (score >= 75) return "Very strong command of the syllabus; maintain this sharp focus and analytical depth.";
+  if (score >= 70) return "Excellent performance; continue applying knowledge confidently and consistently.";
+  if (score >= 65) return "Commendable work; strengthen weaker topics to attain an even higher grade.";
+  if (score >= 60) return "Good understanding of the subject; maintain effort and improve examination technique.";
+  if (score >= 55) return "Satisfactory progress; more consistent revision will help improve performance.";
+  if (score >= 50) return "Fair performance; practise regularly and seek clarification on challenging topics.";
+  if (score >= 45) return "Below the desired standard; improve revision habits and complete all assigned work.";
+  if (score >= 40) return "Weak grasp of key concepts; remedial work and active class participation are essential.";
+  if (score >= 30) return "Poor grasp of key concepts; remedial work and active class participation are essential.";
+  if (score >= 25) return "Very weak results; urgent intervention, extra practice and closer supervision are needed.";
+  return "Very weak results; rebuild foundational knowledge through urgent remedial work and close supervision.";
+}
+function generatedOverallRemarks(average) {
+  if (average >= 75) return {classTeacher:"An exemplary term marked by discipline, focus and high academic achievement. Keep setting the pace for the class.",principal:"Outstanding all-round performance and positive leadership. Maintain this momentum into the next term."};
+  if (average >= 60) return {classTeacher:"A very commendable term. With greater consistency in weaker subjects, you can reach the top tier.",principal:"Good progress and admirable conduct. Sharpen your revision timetable to maximise your potential."};
+  if (average >= 45) return {classTeacher:"Satisfactory performance. Aim higher next term through disciplined personal study and regular consultation with teachers.",principal:"A fair attempt, but there is plenty of room for improvement. Double your efforts and use school resources effectively."};
+  return {classTeacher:"Below expected standards. Serious commitment and immediate academic intervention are required next term.",principal:"Performance needs urgent improvement. Parents and guardians should partner closely with the school to monitor progress."};
+}
+
 function cap(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
@@ -1328,7 +1361,7 @@ async function renderGradeEntryPage() {
         if(raw==="")continue;
         const score=Number(raw);
         if(!Number.isFinite(score)||score<0||score>100){alert("Marks must be between 0 and 100. Check "+student.name+".");input?.focus();return;}
-        payload.push({student_id:student.id,subject_id:pair.subjectId,term:currentTerm,academic_year:currentYear,assessment_type:currentAssessment,score,teacher_comment:comment||null,recorded_by:currentUser.id});
+        payload.push({student_id:student.id,subject_id:pair.subjectId,term:currentTerm,academic_year:currentYear,assessment_type:currentAssessment,score,teacher_comment:comment||generatedSubjectRemark(score,isCbeClass(student)),recorded_by:currentUser.id});
       }
       if(!payload.length){alert("Enter at least one mark before saving.");return;}
       button.disabled=true;button.textContent="Saving…";
@@ -1396,7 +1429,7 @@ function renderResultsPage() {
       subjectRows.map(x=>'<tr><td>'+escapeHTML(x.row.subject)+'</td><td>'+x.row.marks.toFixed(1)+'%</td><td><b>'+escapeHTML(x.row.grade)+'</b></td><td>'+x.rank+'</td><td>'+escapeHTML(x.row.teacherComment||'—')+'</td></tr>').join("") +
       '</tbody></table></div><section class="report-lower-grid"><div><h3 class="report-section-title">PERFORMANCE BY SUBJECT</h3><div class="report-chart">' +
       rows.map(r=>'<div class="report-bar-row"><span>'+escapeHTML(r.subject)+'</span><div><i style="width:'+Math.max(0,Math.min(100,r.marks))+'%"></i></div><b>'+r.marks.toFixed(0)+'%</b></div>').join("") +
-      '</div></div><div class="report-remarks"><h3 class="report-section-title">TEACHER & PRINCIPAL REMARKS</h3><p><b>'+escapeHTML(note?.class_teacher_name||"Class Teacher")+'</b><br>'+escapeHTML(note?.class_teacher_comment||"No class teacher remark recorded.")+'</p><p><b>'+escapeHTML(note?.principal_name||"Principal")+'</b><br>'+escapeHTML(note?.principal_comment||"No principal remark recorded.")+'</p></div></section>' +
+      '</div></div><div class="report-remarks"><h3 class="report-section-title">TEACHER & PRINCIPAL REMARKS</h3><p><b>'+escapeHTML(note?.class_teacher_name||"Class Teacher")+'</b><br>'+escapeHTML(note?.class_teacher_comment||generatedOverallRemarks(average).classTeacher)+'</p><p><b>'+escapeHTML(note?.principal_name||"Principal")+'</b><br>'+escapeHTML(note?.principal_comment||generatedOverallRemarks(average).principal)+'</p></div></section>' +
       '<footer class="report-footer"><div><b>Closing date:</b> '+escapeHTML(note?.closing_date||"Not set")+'<br><b>Reopening date:</b> '+escapeHTML(note?.reopening_date||"Not set")+'</div><div class="report-signature">Class teacher signature: ____________________<br>Principal signature: ____________________</div></footer></article>';
   };
   document.getElementById("reportTerm").addEventListener("change",draw);
