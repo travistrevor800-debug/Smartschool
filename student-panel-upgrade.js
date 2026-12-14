@@ -54,10 +54,10 @@
     });
   }
 
-  function renderStudentHome() {
+  async function renderStudentHome() {
     const host=document.getElementById("dashboardPage");
     if(!host || currentUser?.role!=="student") return;
-    const student=currentStudent();
+    const student=await resolveStudent();
     const ownResults=(results||[]).filter(r=>!student || r.studentId===student.id);
     const ownAttendance=(attendanceRecords||[]).filter(r=>!student || r.studentId===student.id);
     const ownFees=(fees||[]).filter(r=>!student || r.admission===student.admission);
@@ -207,5 +207,5 @@
   if(window.rolePermissions?.student) {
     if(!rolePermissions.student.includes("documents")) rolePermissions.student.push("documents");
   }
-  document.addEventListener("DOMContentLoaded",()=>{if(currentUser?.role==="student")renderStudentHome();});
+  document.addEventListener("DOMContentLoaded",()=>{if(currentUser?.role==="student")void renderStudentHome();});
 })();
