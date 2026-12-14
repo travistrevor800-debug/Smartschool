@@ -53,17 +53,52 @@ function assignedClassIds(){if(!currentUser)return new Set();if(currentUser.role
 function teacherCanAccessPair(cid,sid){if(!currentUser)return false;if(currentUser.role==="admin")return true;if(currentUser.role==="class_teacher")return assignedClassIds().has(cid);return currentUser.role==="teacher"&&teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.class_id===cid&&a.subject_id===sid);}
 function restrictStaffDataToAssignments(){if(!currentUser||!["teacher","class_teacher"].includes(currentUser.role))return;const ids=assignedClassIds(),allowed=(cid,sid)=>currentUser.role==="class_teacher"?ids.has(cid):teacherCanAccessPair(cid,sid);classRecords=classRecords.filter(x=>ids.has(x.id));classes=classRecords.map(x=>x.name);students=students.filter(x=>ids.has(x.classId));results=results.filter(x=>allowed(x.classId,x.subjectId));attendanceRecords=attendanceRecords.filter(x=>ids.has(x.classId));lessons=lessons.filter(x=>allowed(x.classId,x.subjectId));revisionMaterials=revisionMaterials.filter(x=>allowed(x.classId,x.subjectId));competitions=competitions.filter(x=>allowed(x.classId,x.subjectId));assignments=assignments.filter(x=>allowed(x.classId,x.subjectId));}
 
-function letterGrade(marks) {
+function legacyLetterGrade(marks) {
   if (marks >= 80) return "A";
   if (marks >= 70) return "B";
   if (marks >= 60) return "C";
   if (marks >= 50) return "D";
   return "E";
 }
+function kcseSubjectGrade(marks) {
+  if (marks >= 80) return "A";
+  if (marks >= 75) return "A-";
+  if (marks >= 70) return "B+";
+  if (marks >= 65) return "B";
+  if (marks >= 60) return "B-";
+  if (marks >= 55) return "C+";
+  if (marks >= 45) return "C";
+  if (marks >= 40) return "C-";
+  if (marks >= 35) return "D+";
+  if (marks >= 30) return "D";
+  if (marks >= 25) return "D-";
+  return "E";
+}
+const KCSE_GRADE_POINTS = Object.freeze({A:12,"A-":11,"B+":10,B:9,"B-":8,"C+":7,C:6,"C-":5,"D+":4,D:3,"D-":2,E:1});
+function kcseMeanGrade(meanPoints) {
+  const normalizedAggregate = meanPoints * 7;
+  if (normalizedAggregate >= 81) return "A";
+  if (normalizedAggregate >= 74) return "A-";
+  if (normalizedAggregate >= 67) return "B+";
+  if (normalizedAggregate >= 60) return "B";
+  if (normalizedAggregate >= 53) return "B-";
+  if (normalizedAggregate >= 46) return "C+";
+  if (normalizedAggregate >= 39) return "C";
+  if (normalizedAggregate >= 32) return "C-";
+  if (normalizedAggregate >= 25) return "D+";
+  if (normalizedAggregate >= 18) return "D";
+  if (normalizedAggregate >= 11) return "D-";
+  return "E";
+}
+function letterGrade(marks, studentOrClass) {
+  return isCbeClass(studentOrClass) ? legacyLetterGrade(marks) : kcseSubjectGrade(marks);
+}
 
 function isCbeClass(studentOrClass) {
-  const value = String(studentOrClass?.grade || studentOrClass?.classGrade || studentOrClass?.className || studentOrClass || "").toLowerCase();
-  return /grade\\s*(10|11|12)|senior school|junior school/.test(value);
+  const grade = Number(studentOrClass?.grade ?? studentOrClass?.classGrade);
+  if ([10, 11, 12].includes(grade)) return true;
+  const value = String(studentOrClass?.className || studentOrClass || "").toLowerCase();
+  return /grade\s*(10|11|12)|senior school|junior school/.test(value);
 }
 function generatedSubjectRemark(score, cbe=false) {
   if (cbe) {
@@ -102,7 +137,7 @@ async function loadSchoolData(role) {
 
   const staff = ["admin","teacher","class_teacher"].includes(role);
 
-  const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching] = await Promise.all([
+  const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching, enrolments] = await Promise.all([
     sb.from("students").select("id, admission_no, full_name, class_id, classes(name, grade, stream)"),
     sb.from("classes").select("id, name, grade, stream, class_teacher_id").order("grade").order("name"),
     sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
@@ -119,9 +154,10 @@ async function loadSchoolData(role) {
     sb.from("assessments").select("id, class_id, subject_id, title, kind, starts_at, duration_minutes, is_published, classes(name), subjects(name)").eq("kind", "contest").order("starts_at"),
     sb.from("student_documents").select("id, student_id, document_type, object_path, file_name, mime_type, file_size, created_at").order("created_at", { ascending: false }),
     sb.from("report_card_comments").select("id, student_id, term, academic_year, class_teacher_comment, principal_comment, closing_date, reopening_date, class_teacher_name, principal_name"),
-    sb.from("teacher_assignments").select("id, teacher_id, class_id, subject_id, classes(id, name), subjects(id, name)")
+    sb.from("teacher_assignments").select("id, teacher_id, class_id, subject_id, classes(id, name), subjects(id, name)"),
+    sb.from("student_subjects").select("student_id, subject_id")
   ]);
-  const failed = [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching].find(r => r.error);
+  const failed = [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching, enrolments].find(r => r.error);
   if (failed) {
     throw new Error(failed.error.message);
   }
@@ -145,9 +181,10 @@ async function loadSchoolData(role) {
     admission: r.students?.admission_no || "", student: r.students?.full_name || "Student",
     className: r.students?.classes?.name || "Class", classGrade: r.students?.classes?.grade || null, stream: r.students?.classes?.stream || "",
     subject: r.subjects?.name || "Subject", term: r.term || "", year: r.academic_year || "",
-    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", marks: Number(r.score), grade: letterGrade(Number(r.score)), subjectId: r.subject_id
+    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", marks: Number(r.score), grade: letterGrade(Number(r.score), r.students?.classes || {}), subjectId: r.subject_id
   }));
   teachingAssignments = teaching.data || [];
+  studentSubjectEnrollments = enrolments.data || [];
   studentDocuments = docs.data || [];
   reportCardComments = comments.data || [];
   lessons = (les.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,videoUrl:r.video_url||"",scheduledAt:r.scheduled_at||"",durationMinutes:r.duration_minutes||30,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
@@ -347,6 +384,7 @@ let teachingAssignments = [];
 let studentDocuments = [];
 let reportCardComments = [];
 let resultEntryWindows = [];
+let studentSubjectEnrollments = [];
 let lessons = [];
 let revisionMaterials = [];
 let competitions = [];
@@ -1372,7 +1410,8 @@ async function renderGradeEntryPage() {
     const windowRow=resultEntryWindows.find(w=>w.class_id===pair.classId&&w.subject_id===pair.subjectId&&w.term===term&&Number(w.academic_year)===year&&w.assessment_type===assessment);
     const now=Date.now(), opens=windowRow?new Date(windowRow.opens_at).getTime():0, closes=windowRow?new Date(windowRow.closes_at).getTime():0;
     const open=!!windowRow&&now>=opens&&now<closes;
-    const roster=students.filter(s=>s.classId===pair.classId).sort((a,b)=>a.name.localeCompare(b.name));
+    const enrolledIds=new Set(studentSubjectEnrollments.filter(x=>x.subject_id===pair.subjectId).map(x=>x.student_id));
+    const roster=students.filter(s=>s.classId===pair.classId&&enrolledIds.has(s.id)).sort((a,b)=>a.name.localeCompare(b.name));
     if(!roster.length){register.innerHTML='<div class="panel"><p>No students are currently listed in this class.</p></div>';return;}
     const existing=results.filter(r=>r.classId===pair.classId&&r.subjectId===pair.subjectId&&r.term===term&&Number(r.year)===year&&r.assessmentType===assessment);
     const oldByStudent=new Map(existing.map(r=>[r.studentId,r]));
@@ -1397,7 +1436,7 @@ async function renderGradeEntryPage() {
       const {error}=await sb.from("results").upsert(payload,{onConflict:"student_id,subject_id,term,academic_year,assessment_type"});
       if(error){alert("Could not save marks: "+error.message);button.disabled=false;button.textContent="Save marks";return;}
       const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
-      if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",marks:Number(r.score),grade:letterGrade(Number(r.score))}));
+      if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",marks:Number(r.score),grade:letterGrade(Number(r.score),r.students?.classes||{})}));
       alert("Saved "+payload.length+" student mark record(s).");
       await openRegister(pair);
     });
@@ -1417,36 +1456,87 @@ function renderResultsPage() {
   if (!hasPermission("results")) return showAccessDenied();
   const terms = [...new Set([...results.map(r => r.term), ...resultEntryWindows.map(w => w.term)].filter(Boolean))];
   const years = [...new Set([...results.map(r => String(r.year)), ...resultEntryWindows.map(w => String(w.academic_year))].filter(Boolean))];
-  const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId));
+  const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
   const initialStudentId = visibleStudents[0]?.id || "";
+  const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
   contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' +
+    (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
     '<div class="panel report-controls">' +
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
     '<label>Term<select id="reportTerm">' + terms.map(t=>'<option value="' + escapeHTML(t) + '">' + escapeHTML(t) + '</option>').join("") + '</select></label>' +
     '<label>Academic year<select id="reportYear">' + years.map(y=>'<option value="' + escapeHTML(y) + '">' + escapeHTML(y) + '</option>').join("") + '</select></label></div><div id="reportCardOutput"></div>';
   const value = id => document.getElementById(id)?.value || "";
+  async function loadSubjectRegistrationUI() {
+    if (!canManageSubjects) return;
+    const host=document.getElementById("subjectRegistrationChecks");
+    const studentSelect=document.getElementById("subjectRegistrationStudent");
+    if(!host||!studentSelect)return;
+    const {data:subjectsData,error}=await sb.from("subjects").select("id,name").order("name");
+    if(error){host.textContent="Could not load subjects: "+error.message;return;}
+    const drawChecks=()=>{
+      const sid=studentSelect.value;
+      const enrolled=new Set(studentSubjectEnrollments.filter(x=>x.student_id===sid).map(x=>x.subject_id));
+      host.innerHTML='<div class="subject-registration-grid">'+(subjectsData||[]).map(s=>'<label><input type="checkbox" data-enrol-subject="'+escapeHTML(s.id)+'" '+(enrolled.has(s.id)?"checked":"")+'><span>'+escapeHTML(s.name)+'</span></label>').join("")+'</div><button type="button" class="primary-button" id="saveStudentSubjects">Save subject registration</button>';
+      document.getElementById("saveStudentSubjects")?.addEventListener("click",async event=>{
+        const button=event.currentTarget;
+        const selected=new Set([...host.querySelectorAll("[data-enrol-subject]:checked")].map(x=>x.dataset.enrolSubject));
+        const current=new Set(studentSubjectEnrollments.filter(x=>x.student_id===sid).map(x=>x.subject_id));
+        const additions=[...selected].filter(id=>!current.has(id));
+        const removals=[...current].filter(id=>!selected.has(id));
+        button.disabled=true;button.textContent="Saving…";
+        for(const subjectId of removals){
+          const {error:deleteError}=await sb.from("student_subjects").delete().eq("student_id",sid).eq("subject_id",subjectId);
+          if(deleteError){alert("Could not remove a subject: "+deleteError.message);button.disabled=false;button.textContent="Save subject registration";return;}
+        }
+        if(additions.length){
+          const {error:insertError}=await sb.from("student_subjects").insert(additions.map(subject_id=>({student_id:sid,subject_id,created_by:currentUser.id})));
+          if(insertError){alert("Could not add subjects: "+insertError.message);button.disabled=false;button.textContent="Save subject registration";return;}
+        }
+        const {data:refreshed,error:refreshError}=await sb.from("student_subjects").select("student_id,subject_id");
+        if(refreshError){alert("Saved, but subject registration could not refresh: "+refreshError.message);button.disabled=false;return;}
+        studentSubjectEnrollments=refreshed||[];
+        alert("Student subject registration saved.");
+        drawChecks();
+      });
+    };
+    studentSelect.addEventListener("change",drawChecks);
+    drawChecks();
+  }
+  void loadSubjectRegistrationUI();
   const draw = async () => {
     const studentId = currentUser.role === "student" ? initialStudentId : value("reportStudent");
     const term=value("reportTerm"), year=value("reportYear"), student=students.find(s=>s.id===studentId);
-    const enteredRows=results.filter(r=>r.studentId===studentId && r.term===term && String(r.year)===year);
-    const expectedWindows=resultEntryWindows.filter(w=>student&&w.class_id===student.classId&&w.term===term&&String(w.academic_year)===year&&Date.now()>=new Date(w.closes_at).getTime());
+    const registeredSubjectIds=new Set(studentSubjectEnrollments.filter(e=>e.student_id===studentId).map(e=>e.subject_id));
+    const enteredRowsAll=results.filter(r=>r.studentId===studentId && r.term===term && String(r.year)===year);
+    const enteredRows=isCbeClass(student)?enteredRowsAll:enteredRowsAll.filter(r=>registeredSubjectIds.has(r.subjectId));
+    const expectedWindows=resultEntryWindows.filter(w=>student&&w.class_id===student.classId&&registeredSubjectIds.has(w.subject_id)&&w.term===term&&String(w.academic_year)===year&&Date.now()>=new Date(w.closes_at).getTime());
     const missingRows=expectedWindows.filter(w=>!enteredRows.some(r=>r.subjectId===w.subject_id&&r.assessmentType===w.assessment_type)).map(w=>({studentId,classId:student.classId,subjectId:w.subject_id,subject:teachingAssignments.find(a=>a.class_id===w.class_id&&a.subject_id===w.subject_id)?.subjects?.name||"Subject",term,year,assessmentType:w.assessment_type,marks:null,grade:"X",teacherComment:"Result not entered",isMissing:true}));
     const rows=[...enteredRows,...missingRows];
     const completedRows=enteredRows.filter(r=>Number.isFinite(r.marks));
     const classRows=results.filter(r=>r.classId===student?.classId && r.term===term && String(r.year)===year);
     const gradeRows=results.filter(r=>r.classGrade===student?.grade && r.term===term && String(r.year)===year);
-    const average=completedRows.length?completedRows.reduce((n,r)=>n+r.marks,0)/completedRows.length:null;
+    const marksBySubject=new Map();
+    completedRows.forEach(r=>{const list=marksBySubject.get(r.subjectId)||[];list.push(r.marks);marksBySubject.set(r.subjectId,list);});
+    const subjectAverages=new Map([...marksBySubject.entries()].map(([id,marks])=>[id,marks.reduce((a,b)=>a+b,0)/marks.length]));
+    const missingSubjectIds=new Set(missingRows.filter(r=>!subjectAverages.has(r.subjectId)).map(r=>r.subjectId));
+    const countedSubjectIds=new Set([...subjectAverages.keys(),...missingSubjectIds]);
+    const completedSubjectCount=subjectAverages.size;
+    const points=isCbeClass(student)?0:[...subjectAverages.values()].reduce((sum,mark)=>sum+(KCSE_GRADE_POINTS[kcseSubjectGrade(mark)]||0),0);
+    const meanPoints=countedSubjectIds.size?points/countedSubjectIds.size:null;
+    const average=isCbeClass(student)
+      ? (completedRows.length?completedRows.reduce((n,r)=>n+r.marks,0)/completedRows.length:null)
+      : (completedSubjectCount?[...subjectAverages.values()].reduce((n,mark)=>n+mark,0)/completedSubjectCount:null);
+    const overallGrade=average===null?"X":(isCbeClass(student)?legacyLetterGrade(average):(meanPoints===null?"X":kcseMeanGrade(meanPoints)));
     const overallRemarks=average===null?{classTeacher:"No assessment marks were entered before the deadline. The overall grade is recorded as X.",principal:"No completed assessment results are available for this reporting period. Please contact the school if an authorised correction is required."}:generatedOverallRemarks(average);
     const grouped=new Map();
     classRows.forEach(r=>{const list=grouped.get(r.studentId)||[];list.push(r.marks);grouped.set(r.studentId,list);});
     const positions=[...grouped.entries()].map(([id,marks])=>({id,average:marks.reduce((a,b)=>a+b,0)/marks.length})).sort((a,b)=>b.average-a.average);
-    const canRank=["admin","teacher","class_teacher"].includes(currentUser.role);
+    const canRank=["admin","class_teacher"].includes(currentUser.role);
     const position=canRank?positions.findIndex(x=>x.id===studentId)+1:0;
     const gradeGroups=new Map();
     gradeRows.forEach(r=>{const list=gradeGroups.get(r.studentId)||[];list.push(r.marks);gradeGroups.set(r.studentId,list);});
     const gradePositions=[...gradeGroups.entries()].map(([id,marks])=>({id,average:marks.reduce((a,b)=>a+b,0)/marks.length})).sort((a,b)=>b.average-a.average);
     const overallPosition=currentUser.role==="admin"?gradePositions.findIndex(x=>x.id===studentId)+1:0;
-    const points=completedRows.reduce((sum,r)=>sum+({A:12,B:10,C:8,D:6,E:4}[r.grade]||0),0);
     const note=reportCardComments.find(c=>c.student_id===studentId && c.term===term && String(c.academic_year)===year);
     const photo=studentDocuments.find(d=>d.student_id===studentId && d.document_type==="passport_photo");
     let photoUrl="";
@@ -1458,7 +1548,7 @@ function renderResultsPage() {
       '<header class="report-school-header"><div class="report-school-crest">🏫</div><div><h2>KIRIMUNGE SENIOR SCHOOL</h2><p>ACADEMIC PERFORMANCE REPORT</p><strong>'+escapeHTML(term.toUpperCase())+' · '+escapeHTML(year)+'</strong></div></header>' +
       '<section class="report-student"><div class="report-photo">'+(photoUrl?'<img src="'+escapeHTML(photoUrl)+'" alt="Student passport photograph">':'<span>Student<br>Photo</span>')+'</div>' +
       '<div class="report-student-details"><h3>'+escapeHTML(student.name)+'</h3><p><b>Admission No:</b> '+escapeHTML(student.admission)+'</p><p><b>Class:</b> '+escapeHTML(student.className)+'</p><p><b>Academic year:</b> '+escapeHTML(year)+'</p></div>' +
-      '<div class="report-summary"><div><small>Mean score</small><strong>'+(average===null?"X":average.toFixed(1)+"%")+'</strong></div><div><small>Overall grade</small><strong>'+(average===null?"X":letterGrade(average))+'</strong></div><div><small>Completed</small><strong>'+completedRows.length+" / "+(completedRows.length+missingRows.length)+'</strong></div><div><small>Total points</small><strong>'+points+'</strong></div><div><small>Stream position</small><strong>'+(position||"—")+' / '+(positions.length||"—")+'</strong></div><div><small>Overall position</small><strong>'+(overallPosition||"—")+' / '+(gradePositions.length||"—")+'</strong></div></div></section>' +
+      '<div class="report-summary"><div><small>Mean score</small><strong>'+(average===null?"X":average.toFixed(1)+"%")+'</strong></div><div><small>Overall grade</small><strong>'+overallGrade+'</strong></div><div><small>Mean points</small><strong>'+(isCbeClass(student)||meanPoints===null?"—":meanPoints.toFixed(2))+'</strong></div><div><small>Completed subjects</small><strong>'+completedSubjectCount+" / "+countedSubjectIds.size+'</strong></div><div><small>Total points</small><strong>'+(isCbeClass(student)?"—":points)+'</strong></div><div><small>Stream position</small><strong>'+(position||"—")+' / '+(positions.length||"—")+'</strong></div><div><small>Overall position</small><strong>'+(overallPosition||"—")+' / '+(gradePositions.length||"—")+'</strong></div></div></section>' +
       '<h3 class="report-section-title">SUBJECT PERFORMANCE</h3><div class="table-wrapper report-table-wrap"><table class="report-table"><thead><tr><th>Subject</th><th>Marks</th><th>Grade</th><th>Class rank</th><th>Teacher comment</th></tr></thead><tbody>' +
       subjectRows.map(x=>'<tr><td>'+escapeHTML(x.row.subject)+' · '+escapeHTML(String(x.row.assessmentType||"exam").toUpperCase())+'</td><td>'+(x.row.isMissing?"X":x.row.marks.toFixed(1)+"%")+'</td><td><b>'+escapeHTML(x.row.grade||"X")+'</b></td><td>'+x.rank+'</td><td>'+escapeHTML(x.row.teacherComment||'—')+'</td></tr>').join("") +
       '</tbody></table></div><section class="report-lower-grid"><div><h3 class="report-section-title">PERFORMANCE BY SUBJECT</h3><div class="report-chart">' +
