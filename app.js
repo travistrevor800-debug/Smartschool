@@ -181,7 +181,7 @@ async function loadSchoolData(role) {
     admission: r.students?.admission_no || "", student: r.students?.full_name || "Student",
     className: r.students?.classes?.name || "Class", classGrade: r.students?.classes?.grade || null, stream: r.students?.classes?.stream || "",
     subject: r.subjects?.name || "Subject", term: r.term || "", year: r.academic_year || "",
-    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", marks: Number(r.score), grade: letterGrade(Number(r.score), r.students?.classes || {}), subjectId: r.subject_id
+    assessmentType: r.assessment_type || "exam", teacherComment: r.teacher_comment || "", isTestData: r.is_test_data === true, marks: Number(r.score), grade: letterGrade(Number(r.score), r.students?.classes || {}), subjectId: r.subject_id
   }));
   teachingAssignments = teaching.data || [];
   studentSubjectEnrollments = enrolments.data || [];
@@ -1436,7 +1436,7 @@ async function renderGradeEntryPage() {
       const {error}=await sb.from("results").upsert(payload,{onConflict:"student_id,subject_id,term,academic_year,assessment_type"});
       if(error){alert("Could not save marks: "+error.message);button.disabled=false;button.textContent="Save marks";return;}
       const {data:allResults,error:refreshError}=await sb.from("results").select("score,term,academic_year,assessment_type,teacher_comment,student_id,subject_id,students(id,admission_no,full_name,class_id,classes(name,grade,stream)),subjects(name)");
-      if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",marks:Number(r.score),grade:letterGrade(Number(r.score),r.students?.classes||{})}));
+      if(!refreshError)results=(allResults||[]).map(r=>({studentId:r.student_id,classId:r.students?.class_id||null,admission:r.students?.admission_no||"",student:r.students?.full_name||"Student",className:r.students?.classes?.name||"Class",classGrade:r.students?.classes?.grade||null,stream:r.students?.classes?.stream||"",subject:r.subjects?.name||"Subject",subjectId:r.subject_id,term:r.term||"",year:r.academic_year||"",assessmentType:r.assessment_type||"exam",teacherComment:r.teacher_comment||"",isTestData:r.is_test_data===true,marks:Number(r.score),grade:letterGrade(Number(r.score),r.students?.classes||{})}));
       alert("Saved "+payload.length+" student mark record(s).");
       await openRegister(pair);
     });
@@ -1459,12 +1459,28 @@ function renderResultsPage() {
   const visibleStudents = students.filter(s => results.some(r => r.studentId === s.id) || resultEntryWindows.some(w => w.class_id === s.classId) || studentSubjectEnrollments.some(e => e.student_id === s.id));
   const initialStudentId = visibleStudents[0]?.id || "";
   const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
-  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' +
+  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only results explicitly marked as test data. Existing school results and all student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test results</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
     (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
     '<div class="panel report-controls">' +
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
     '<label>Term<select id="reportTerm">' + terms.map(t=>'<option value="' + escapeHTML(t) + '">' + escapeHTML(t) + '</option>').join("") + '</select></label>' +
     '<label>Academic year<select id="reportYear">' + years.map(y=>'<option value="' + escapeHTML(y) + '">' + escapeHTML(y) + '</option>').join("") + '</select></label></div><div id="reportCardOutput"></div>';
+  if (currentUser.role === "admin") {
+    const clearButton=document.getElementById("clearTestResults");
+    const countLabel=document.getElementById("testResultsCount");
+    sb.from("results").select("id",{count:"exact",head:true}).eq("is_test_data",true).then(({count,error})=>{
+      if(countLabel)countLabel.textContent=error?" Test count unavailable.":" "+(count||0)+" test result record(s) currently stored.";
+    });
+    clearButton?.addEventListener("click",async()=>{
+      const confirmation=prompt('This permanently deletes only rows marked as test data. Type DELETE TEST RESULTS to continue.');
+      if(confirmation!=="DELETE TEST RESULTS")return;
+      clearButton.disabled=true;clearButton.textContent="Clearing…";
+      const {data,error}=await sb.from("results").delete().eq("is_test_data",true).select("id");
+      if(error){alert("Could not clear test results: "+error.message);clearButton.disabled=false;clearButton.textContent="Clear all test results";return;}
+      alert("Deleted "+(data||[]).length+" test result record(s). Existing non-test results were not touched.");
+      window.location.reload();
+    });
+  }
   const value = id => document.getElementById(id)?.value || "";
   async function loadSubjectRegistrationUI() {
     if (!canManageSubjects) return;
