@@ -1650,6 +1650,7 @@ async function renderAssignmentsPage() {
       myStudentId = student?.id || null;
     }
 
+    const permittedRows = (rows || []).filter(item => role === "admin" || (role === "class_teacher" ? assignedClassIds().has(item.class_id) : role === "teacher" ? teacherCanAccessPair(item.class_id,item.subject_id) : true));
     const ids = permittedRows.map(x=>x.id);
     let submissions = [];
     if (ids.length) {
@@ -1662,7 +1663,6 @@ async function renderAssignmentsPage() {
 
     const escape = value => escapeHTML(String(value ?? ""));
     const localDate = value => value ? new Date(value).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short"}) : "No deadline";
-    const permittedRows = (rows || []).filter(item => role === "admin" || (role === "class_teacher" ? assignedClassIds().has(item.class_id) : role === "teacher" ? teacherCanAccessPair(item.class_id,item.subject_id) : true));
     const cards = permittedRows.map(item => {
       const mine = submissions.find(s=>s.assignment_id===item.id && s.student_id===myStudentId);
       const related = submissions.filter(s=>s.assignment_id===item.id);
