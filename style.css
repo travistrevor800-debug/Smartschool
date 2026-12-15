@@ -816,3 +816,17 @@ tbody tr:hover { background: #f8f9fc; }
 #kcpeBaselineStatus{margin:8px 0 0;color:var(--muted);font-size:.9rem}
 @media(max-width:720px){.kcpe-baseline-form{grid-template-columns:1fr}.kcpe-baseline-form button{width:100%}}
 @media print{.kcpe-baseline-panel{display:none!important}}
+
+
+/* Consistent Smartschool crest across the app */
+.login-logo{background:transparent;border-radius:0;width:88px;height:88px;margin:0 auto 14px;padding:0}
+.login-logo img{display:block;width:100%;height:100%;object-fit:contain;border-radius:18px}
+.brand-logo{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center}
+.brand-logo img{display:block;width:100%;height:100%;object-fit:contain;border-radius:10px}
+.report-school-crest{width:76px;height:76px;flex:0 0 76px;border:0;border-radius:12px;padding:0;display:grid;place-items:center}
+.report-school-crest img{display:block;width:100%;height:100%;object-fit:contain}
+.merit-print-title{position:relative;text-align:center;padding-top:8px}
+.merit-school-logo{display:block;width:64px;height:64px;object-fit:contain;margin:0 auto 6px}
+@media print{
+ .login-logo,.brand-logo img,.report-school-crest img,.merit-school-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
