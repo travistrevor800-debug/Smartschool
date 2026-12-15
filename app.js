@@ -1544,6 +1544,7 @@ function renderResultsPage() {
       '<div id="meritListOutput" aria-live="polite"></div>';
     const cleanup=document.getElementById("testResultsCleanup");
     if(cleanup)cleanup.insertAdjacentElement("afterend",meritHost);else contentPage.prepend(meritHost);
+    const allForm4Ids=new Set(meritClasses.map(c=>String(c.id)));
     if(currentUser.role==="admin"){
       const baselinePanel=document.createElement("section");
       baselinePanel.className="panel kcpe-baseline-panel";
@@ -1570,7 +1571,6 @@ function renderResultsPage() {
     const sourceStudents=meritSourceStudents.slice();
     const sourceResults=meritSourceResults.slice();
     const sourceEnrollments=meritSourceEnrollments.slice();
-    const allForm4Ids=new Set(meritClasses.map(c=>String(c.id)));
     const isAllForm4=id=>id==="__all_form4__";
     const subjectGroups=[
       {title:"GROUP I: COMPULSORY",key:"compulsory",match:n=>/^(english|kiswahili|mathematics|core mathematics|essential mathematics|kenya sign language)$/.test(n)},
