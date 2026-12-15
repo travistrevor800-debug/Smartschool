@@ -770,3 +770,39 @@ tbody tr:hover { background: #f8f9fc; }
  .report-footer{font-size:7pt;margin-top:5px;padding-top:5px}
  .report-download-actions,.report-comment-editor{display:none!important}
 }
+
+
+/* Reference-style combined Form Four merit list */
+.merit-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0;background:#eaf6fb;padding:10px;border-radius:8px}
+.merit-summary-grid>div{display:flex;flex-direction:column;gap:4px;padding:8px;border-right:1px solid #a9c9d8;min-width:0}
+.merit-summary-grid>div:nth-child(3n){border-right:0}
+.merit-summary-grid span{font-size:.68rem;font-weight:800;letter-spacing:.02em;color:#36566a}
+.merit-summary-grid strong{font-size:1.05rem;color:#123b56}
+.merit-summary-grid small{font-size:.72rem;color:#557080}
+.merit-print-title{text-align:center;margin:10px 0 14px}
+.merit-print-title h2{margin:0;font-size:1.25rem}
+.merit-print-title h3{margin:4px 0;font-size:1rem}
+.merit-print-title p{margin:0;color:var(--muted);font-size:.8rem}
+.merit-wide-table-wrap{overflow-x:auto;max-width:100%}
+.results-merit-table.merit-reference-table{min-width:1250px;font-size:.76rem;border-collapse:collapse}
+.merit-reference-table th,.merit-reference-table td{padding:5px 6px;border:1px solid var(--line);white-space:nowrap;text-align:center}
+.merit-reference-table th{background:#eef4f7}
+.merit-reference-table thead tr:first-child th{background:#dceef6;font-size:.7rem}
+.merit-reference-table th:nth-child(3),.merit-reference-table td:nth-child(3){text-align:left;min-width:170px}
+.merit-reference-table .merit-subject-cell{min-width:58px}
+.merit-test-row{background:#fff8df}
+@media(max-width:720px){.merit-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.merit-summary-grid>div:nth-child(3n){border-right:1px solid #a9c9d8}.merit-summary-grid>div:nth-child(2n){border-right:0}}
+@media print{
+  @page{size:A3 landscape;margin:8mm}
+  body.print-merit-list #resultsMeritList{width:100%!important;padding:0!important}
+  body.print-merit-list .merit-print-title{margin:0 0 8px}
+  body.print-merit-list .merit-summary-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:4px;margin:6px 0}
+  body.print-merit-list .merit-summary-grid>div{padding:4px;border-right:1px solid #aaa}
+  body.print-merit-list .merit-summary-grid span{font-size:6.5pt}
+  body.print-merit-list .merit-summary-grid strong{font-size:9pt}
+  body.print-merit-list .merit-summary-grid small{font-size:6pt}
+  body.print-merit-list .merit-wide-table-wrap{overflow:visible!important}
+  body.print-merit-list .results-merit-table.merit-reference-table{min-width:0!important;width:100%!important;font-size:6.5pt!important}
+  body.print-merit-list .merit-reference-table th,body.print-merit-list .merit-reference-table td{padding:3px!important;white-space:normal!important}
+  body.print-merit-list .merit-reference-table th:nth-child(3),body.print-merit-list .merit-reference-table td:nth-child(3){min-width:100px}
+}

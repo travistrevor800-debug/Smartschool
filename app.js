@@ -1535,7 +1535,7 @@ function renderResultsPage() {
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
-    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form 4 Combined Merit List</h3><p>One ranked list combining every Form 4 stream for the selected term and academic year.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Combined ranking across all Form 4 streams, using the 7-subject KCSE grading model.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
       '<div class="results-merit-filters"><label>Class group<select id="meritClass"><option value="__all_form4__">All Form 4 Classes (Combined)</option>'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
       '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
       '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
@@ -1549,6 +1549,12 @@ function renderResultsPage() {
     const sourceEnrollments=meritSourceEnrollments.slice();
     const allForm4Ids=new Set(meritClasses.map(c=>String(c.id)));
     const isAllForm4=id=>id==="__all_form4__";
+    const subjectGroups=[
+      {title:"GROUP I: COMPULSORY",key:"compulsory",match:n=>/^(english|kiswahili|mathematics|core mathematics|essential mathematics|kenya sign language)$/.test(n)},
+      {title:"GROUP II: SCIENCES",key:"science",match:n=>/(biology|chemistry|physics)$/.test(n)},
+      {title:"GROUP III: HUMANITIES",key:"humanities",match:n=>/(history|geography|christian religious education|cre|islamic religious education|ire|hindu religious education|hre)$/.test(n)},
+      {title:"GROUP IV/V: APPLIED",key:"applied",match:n=>/(agriculture|business studies|computer studies|computer science|home science|art and design|aviation|woodwork|metalwork|building construction|power mechanics|electricity|drawing and design)$/.test(n)}
+    ];
     const getEntries=()=>{
       const classId=meritValue("meritClass"),term=meritValue("meritTerm"),year=meritValue("meritYear");
       const selectedClasses=isAllForm4(classId)?meritClasses.filter(c=>allForm4Ids.has(String(c.id))):meritClasses.filter(c=>String(c.id)===String(classId));
@@ -1556,21 +1562,27 @@ function renderResultsPage() {
       const entries=sourceStudents.filter(s=>selectedIds.has(String(s.classId))).map(student=>{
         const registered=new Set(sourceEnrollments.filter(e=>e.student_id===student.id).map(e=>e.subject_id));
         let rows=sourceResults.filter(r=>r.studentId===student.id&&selectedIds.has(String(r.classId))&&r.term===term&&String(r.year)===year&&Number.isFinite(r.marks));
-        if(!isCbeClass(student))rows=rows.filter(r=>registered.has(r.subjectId));
+        rows=rows.filter(r=>registered.size===0||registered.has(r.subjectId));
         const subjectMarks=new Map();
         rows.forEach(r=>{const values=subjectMarks.get(r.subjectId)||[];values.push(r.marks);subjectMarks.set(r.subjectId,values);});
-        const averages=[...subjectMarks.entries()].map(([id,values])=>({id,mark:values.reduce((a,b)=>a+b,0)/values.length,name:(subjectCatalog.find(x=>x.id===id)?.name||"").trim().toLowerCase()}));
+        const averages=[...subjectMarks.entries()].map(([id,values])=>({id,mark:values.reduce((a,b)=>a+b,0)/values.length,name:(subjectCatalog.find(x=>x.id===id)?.name||"").trim(),normalized:(subjectCatalog.find(x=>x.id===id)?.name||"").trim().toLowerCase()}));
         if(!averages.length)return null;
-        if(isCbeClass(student)){
-          const mean=averages.reduce((n,x)=>n+x.mark,0)/averages.length;
-          return {student,className:student.className||"Form 4",mean,grade:legacyLetterGrade(mean),points:null,subjects:averages.length,test:rows.some(r=>r.isTestData)};
-        }
-        const selected=kcseBestSeven(averages.map(x=>({id:x.id,name:x.name,mark:x.mark,points:KCSE_GRADE_POINTS[kcseSubjectGrade(x.mark)]||0})));
-        if(selected?.selected?.length!==7)return {student,className:student.className||"Form 4",mean:null,grade:"X",points:selected?.aggregatePoints??null,subjects:averages.length,test:rows.some(r=>r.isTestData)};
-        const points=selected.aggregatePoints,mean=selected.selected.reduce((n,x)=>n+x.mark,0)/7;
-        return {student,className:student.className||"Form 4",mean,grade:kcseMeanGrade(points/7),points,subjects:averages.length,test:rows.some(r=>r.isTestData)};
-      }).filter(Boolean).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||a.student.name.localeCompare(b.student.name));
-      return {entries,selectedClasses,term,year};
+        const subjectCells={};
+        averages.forEach(x=>{subjectCells[x.id]={mark:x.mark,grade:kcseSubjectGrade(x.mark),name:x.name};});
+        const selected=kcseBestSeven(averages.map(x=>({id:x.id,name:x.normalized,mark:x.mark,points:KCSE_GRADE_POINTS[kcseSubjectGrade(x.mark)]||0})));
+        const complete=selected?.selected?.length===7;
+        const points=complete?selected.aggregatePoints:null;
+        const totalMarks=complete?selected.selected.reduce((n,x)=>n+x.mark,0):null;
+        const mean=complete?totalMarks/7:null;
+        return {student,className:student.className||"Form 4",stream:student.stream||student.className?.replace(/^Form\s*4\s*/i,"")||"",mean,totalMarks,grade:complete?kcseMeanGrade(points/7):"X",points,meanPoints:complete?points/7:null,subjects:averages.length,subjectCells,test:rows.some(r=>r.isTestData)};
+      }).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||a.student.name.localeCompare(b.student.name));
+      const usedSubjectIds=[...new Set(entries.flatMap(e=>Object.keys(e.subjectCells)))];
+      const subjects=usedSubjectIds.map(id=>({id,name:subjectCatalog.find(x=>x.id===id)?.name||"Subject"})).sort((a,b)=>{
+        const an=a.name.trim().toLowerCase(),bn=b.name.trim().toLowerCase();
+        const ag=subjectGroups.findIndex(g=>g.match(an)),bg=subjectGroups.findIndex(g=>g.match(bn));
+        return (ag<0?4:ag)-(bg<0?4:bg)||an.localeCompare(bn);
+      });
+      return {entries,selectedClasses,term,year,subjects};
     };
     const rankEntries=entries=>{
       let previousMean=null,previousPoints=null,rank=0;
@@ -1581,27 +1593,58 @@ function renderResultsPage() {
         return {...entry,position:entry.mean===null?"—":rank};
       });
     };
+    const subjectGroupFor=name=>subjectGroups.find(g=>g.match(String(name||"").trim().toLowerCase()))?.key||"applied";
+    const csvQuote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
     const drawMeritList=()=>{
       const host=document.getElementById("meritListOutput");
       if(!host)return;
-      const {entries,selectedClasses,term,year}=getEntries();
+      const {entries,selectedClasses,term,year,subjects}=getEntries();
       if(!selectedClasses.length){host.innerHTML='<p class="empty-state">No Form 4 classes are available to this account.</p>';return;}
       if(!term||!year){host.innerHTML='<p class="empty-state">Select a term and academic year.</p>';return;}
       if(!entries.length){host.innerHTML='<p class="empty-state">No Form 4 results found for this term and academic year.</p>';return;}
       const ranked=rankEntries(entries);
-      const body=ranked.map(entry=>'<tr><td>'+entry.position+'</td><td>'+escapeHTML(entry.student.admission)+'</td><td>'+escapeHTML(entry.student.name)+'</td><td>'+escapeHTML(entry.className)+'</td><td>'+(entry.mean===null?'X':entry.mean.toFixed(2)+'%')+'</td><td><strong>'+escapeHTML(entry.grade)+'</strong></td><td>'+(entry.points===null?'—':entry.points)+'</td><td>'+entry.subjects+'</td></tr>').join("");
-      const combined=meritValue("meritClass")==="__all_form4__";
-      host.innerHTML='<div class="results-merit-meta"><strong>'+(combined?'ALL FORM 4 CLASSES — COMBINED':escapeHTML(selectedClasses[0].name))+'</strong><span>'+escapeHTML(term)+' · '+escapeHTML(year)+'</span><span>'+ranked.length+' student(s) in ranked list</span></div>'+
-        '<div class="table-wrapper"><table class="results-merit-table"><thead><tr><th>Position</th><th>Admission No.</th><th>Student name</th><th>Class / Stream</th><th>Mean score</th><th>Grade</th><th>Points</th><th>Subjects</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
-        '<p class="results-merit-note">Students from all selected Form 4 streams are ranked together. Equal mean scores and equal points share the same position. 8-4-4 uses the best seven registered subjects; temporary test records are not labelled as official.</p>';
+      const completed=ranked.filter(e=>e.mean!==null);
+      const classMean=completed.length?completed.reduce((n,e)=>n+e.mean,0)/completed.length:null;
+      const meanPoints=completed.length?completed.reduce((n,e)=>n+e.meanPoints,0)/completed.length:null;
+      const classGrade=meanPoints===null?"—":kcseMeanGrade(meanPoints);
+      const directEntry=completed.filter(e=>e.grade==="A"||e.grade==="A-"||e.grade==="B+"||e.grade==="B"||e.grade==="B-"||e.grade==="C+").length;
+      const totalCells=subjects.map(sub=>'<th>'+escapeHTML(sub.name.toUpperCase())+'</th>').join("");
+      const groups=subjectGroups.map(group=>{
+        const count=subjects.filter(sub=>subjectGroupFor(sub.name)===group.key).length;
+        return count?'<th colspan="'+count+'">'+group.title+'</th>':"";
+      }).join("");
+      const overallCount=6;
+      const rowsHtml=ranked.map(entry=>{
+        const cells=subjects.map(sub=>{
+          const cell=entry.subjectCells[sub.id];
+          return '<td class="merit-subject-cell">'+(cell?escapeHTML(String(Math.round(cell.mark))+" "+cell.grade):"—")+'</td>';
+        }).join("");
+        const vap="—";
+        return '<tr'+(entry.test?' class="merit-test-row"':"")+'><td>'+entry.position+'</td><td>'+escapeHTML(entry.student.admission)+'</td><td>'+escapeHTML(entry.student.name)+'</td><td>'+escapeHTML(entry.stream)+'</td><td>—</td>'+cells+
+          '<td>'+(entry.totalMarks===null?"—":Math.round(entry.totalMarks))+'</td><td>'+(entry.mean===null?"X":entry.mean.toFixed(1)+"%")+'</td><td>'+(entry.points===null?"—":entry.points)+'</td><td>'+(entry.meanPoints===null?"—":entry.meanPoints.toFixed(2))+'</td><td><strong>'+escapeHTML(entry.grade)+'</strong></td><td>'+vap+'</td></tr>';
+      }).join("");
+      const groupHeader='<tr><th colspan="4">CANDIDATE INFO</th><th colspan="1">BASELINE</th>'+groups+'<th colspan="'+overallCount+'">OVERALL RESULTS &amp; VAP</th></tr>';
+      const combined=isAllForm4(meritValue("meritClass"));
+      const summary='<div class="merit-summary-grid">'+
+        '<div><span>TOTAL CANDIDATES</span><strong>'+ranked.length+'</strong><small>Students</small></div>'+
+        '<div><span>CLASS MEAN SCORE (7 SUBJ)</span><strong>'+(classMean===null?"—":classMean.toFixed(1)+"%")+'</strong></div>'+
+        '<div><span>CLASS MEAN POINTS / GRADE</span><strong>'+(meanPoints===null?"—":meanPoints.toFixed(2)+" ("+classGrade+")")+'</strong></div>'+
+        '<div><span>MEAN KCPE ENTRY (/500)</span><strong>Not recorded</strong></div>'+
+        '<div><span>CLASS MEAN VAP</span><strong>Not available</strong></div>'+
+        '<div><span>UNIVERSITY DIRECT ENTRY (C+)</span><strong>'+directEntry+' / '+ranked.length+'</strong></div></div>';
+      host.innerHTML='<div class="merit-print-title"><h2>KIRIMUNGE SENIOR SCHOOL</h2><h3>FORM FOUR END-OF-TERM CLASS MERIT LIST &amp; VALUE-ADDED PROGRESS (VAP)</h3><p>'+escapeHTML(term)+' · '+escapeHTML(year)+' · KNEC 7-Subject Grading System (Max 84 Points)</p></div>'+
+        summary+
+        '<div class="results-merit-meta"><strong>'+(combined?'ALL FORM 4 CLASSES — COMBINED':escapeHTML(selectedClasses[0].name))+'</strong><span>'+ranked.length+' candidates · '+completed.length+' ranked with 7 subjects</span></div>'+
+        '<div class="table-wrapper merit-wide-table-wrap"><table class="results-merit-table merit-reference-table"><thead>'+groupHeader+'<tr><th>Pos</th><th>Adm</th><th>Student Name</th><th>Stream</th><th>KCPE</th>'+totalCells+'<th>Tot Mk</th><th>Avg %</th><th>Tot Pts</th><th>Mn Pts</th><th>Grade</th><th>VAP</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
+        '<p class="results-merit-note">Positions are ranked across the selected Form 4 streams. Ties on mean score and total points share a position. KCPE baseline and VAP show “—” until verified KCPE entry marks are recorded for students. Students with fewer than seven registered subjects are shown as X and are not assigned a numeric position.</p>';
     };
     document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
-      const {entries,selectedClasses,term,year}=getEntries();
+      const {entries,selectedClasses,term,year,subjects}=getEntries();
       if(!entries.length){alert("There are no Form 4 results to download for this selection.");return;}
       const ranked=rankEntries(entries);
-      const quote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
-      const lines=[["Position","Admission No.","Student Name","Class / Stream","Term","Academic Year","Mean Score","Grade","Points","Subjects","Record Type"].map(quote).join(",")];
-      ranked.forEach(entry=>lines.push([entry.position,entry.student.admission,entry.student.name,entry.className,term,year,entry.mean===null?"":entry.mean.toFixed(2),entry.grade,entry.points??"",entry.subjects,entry.test?"TEST":"Official"].map(quote).join(",")));
+      const headers=["Position","Admission No.","Student Name","Stream","KCPE Baseline",...subjects.map(s=>s.name+" Mark/Grade"),"Total Marks","Average %","Total Points","Mean Points","Mean Grade","VAP","Term","Academic Year","Record Type"];
+      const lines=[headers.map(csvQuote).join(",")];
+      ranked.forEach(entry=>lines.push([entry.position,entry.student.admission,entry.student.name,entry.stream,"",...subjects.map(sub=>{const c=entry.subjectCells[sub.id];return c?Math.round(c.mark)+" "+c.grade:"";}),entry.totalMarks===null?"":Math.round(entry.totalMarks),entry.mean===null?"":entry.mean.toFixed(2),entry.points??"",entry.meanPoints===null?"":entry.meanPoints.toFixed(2),entry.grade,"",term,year,entry.test?"TEST":"Official"].map(csvQuote).join(",")));
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
       const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
       link.href=url;link.download="Merit-List-"+label+"-"+term+"-"+year+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
