@@ -1704,14 +1704,14 @@ function renderResultsPage() {
       const {headers,rows}=buildMeritExportRows();
       if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
       const csv=[headers,...rows].map(row=>row.map(csvQuote).join(",")).join("\r\n");
-      publishMeritDownload(new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}),meritFileLabel()+".csv","CSV");
+      publishMeritDownload(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}),meritFileLabel()+".csv","CSV");
     });
     document.getElementById("downloadMeritExcel")?.addEventListener("click",()=>{
       const {headers,rows}=buildMeritExportRows();
       if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
       const cell=value=>"<td>"+escapeHTML(String(value??""))+"</td>";
       const table="<html><head><meta charset=\"utf-8\"><title>Form Four Merit List</title></head><body><h2>Kirimunge Senior School — Form Four Merit List</h2><table border=\"1\"><thead><tr>"+headers.map(x=>"<th>"+escapeHTML(x)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(cell).join("")+"</tr>").join("")+"</tbody></table></body></html>";
-      publishMeritDownload(new Blob(["\\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"}),meritFileLabel()+".xls","Excel");
+      publishMeritDownload(new Blob(["\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"}),meritFileLabel()+".xls","Excel");
     });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
