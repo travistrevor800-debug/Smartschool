@@ -51,9 +51,9 @@ const sb = window.supabase.createClient(
 );
 
 function toUiRole(dbRole){return dbRole||"student";}
-function assignedClassIds(){if(!currentUser)return new Set();if(currentUser.role==="admin")return new Set(classRecords.map(c=>c.id));if(currentUser.role==="class_teacher")return new Set(classRecords.filter(c=>c.class_teacher_id===currentUser.id).map(c=>c.id));if(currentUser.role==="teacher")return new Set(teachingAssignments.filter(a=>a.teacher_id===currentUser.id).map(a=>a.class_id));return new Set();}
+function assignedClassIds(){if(!currentUser)return new Set();if(currentUser.role==="admin")return new Set(classRecords.map(c=>String(c.id)));const assignedByTeaching=new Set(teachingAssignments.filter(a=>String(a.teacher_id)===String(currentUser.id)).map(a=>String(a.class_id)));if(currentUser.role==="class_teacher")return new Set(classRecords.filter(c=>String(c.class_teacher_id||"")===String(currentUser.id)||assignedByTeaching.has(String(c.id))).map(c=>String(c.id)));if(currentUser.role==="teacher")return assignedByTeaching;return new Set();}
 function teacherCanAccessPair(cid,sid){if(!currentUser)return false;if(currentUser.role==="admin")return true;if(currentUser.role==="class_teacher")return assignedClassIds().has(cid);return currentUser.role==="teacher"&&teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.class_id===cid&&a.subject_id===sid);}
-function restrictStaffDataToAssignments(){if(!currentUser||!["teacher","class_teacher"].includes(currentUser.role))return;const ids=assignedClassIds(),allowed=(cid,sid)=>currentUser.role==="class_teacher"?ids.has(cid):teacherCanAccessPair(cid,sid);classRecords=classRecords.filter(x=>ids.has(x.id));classes=classRecords.map(x=>x.name);students=students.filter(x=>ids.has(x.classId));results=results.filter(x=>allowed(x.classId,x.subjectId));attendanceRecords=attendanceRecords.filter(x=>ids.has(x.classId));lessons=lessons.filter(x=>allowed(x.classId,x.subjectId));revisionMaterials=revisionMaterials.filter(x=>allowed(x.classId,x.subjectId));competitions=competitions.filter(x=>allowed(x.classId,x.subjectId));assignments=assignments.filter(x=>allowed(x.classId,x.subjectId));}
+function restrictStaffDataToAssignments(){if(!currentUser||!["teacher","class_teacher"].includes(currentUser.role))return;const ids=assignedClassIds(),allowed=(cid,sid)=>currentUser.role==="class_teacher"?ids.has(String(cid)):teacherCanAccessPair(cid,sid);classRecords=classRecords.filter(x=>ids.has(String(x.id)));classes=classRecords.map(x=>x.name);students=students.filter(x=>ids.has(String(x.classId)));results=results.filter(x=>allowed(x.classId,x.subjectId));attendanceRecords=attendanceRecords.filter(x=>ids.has(x.classId));lessons=lessons.filter(x=>allowed(x.classId,x.subjectId));revisionMaterials=revisionMaterials.filter(x=>allowed(x.classId,x.subjectId));competitions=competitions.filter(x=>allowed(x.classId,x.subjectId));assignments=assignments.filter(x=>allowed(x.classId,x.subjectId));}
 
 function legacyLetterGrade(marks) {
   if (marks >= 80) return "A";
@@ -1290,15 +1290,29 @@ function renderClassesPage() {
   });
 }
 
-function renderClassRoster(classRecord) {
-  if (!hasPermission("classes")) {
-    showAccessDenied();
+async function renderClassRoster(classRecord) {
+  if (!hasPermission("classes")) { showAccessDenied(); return; }
+
+  // Fetch the selected register on demand; Supabase RLS remains authoritative.
+  contentPage.innerHTML = '<div class="panel"><p>Loading class register…</p></div>';
+  const { data: rosterData, error: rosterError } = await sb
+    .from("students")
+    .select("id, admission_no, full_name, class_id")
+    .eq("class_id", classRecord.id)
+    .order("full_name", { ascending: true });
+
+  if (rosterError) {
+    contentPage.innerHTML = '<div class="panel"><h3>Could not load this class list</h3><p>' +
+      escapeHTML(rosterError.message) +
+      '</p><button type="button" class="secondary-button" id="backToClasses">← All classes</button></div>';
+    document.getElementById("backToClasses")?.addEventListener("click", renderClassesPage);
     return;
   }
 
-  const roster = (students || [])
-    .filter(student => String(student.classId) === String(classRecord.id))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const roster = (rosterData || []).map(student => ({
+    admission: student.admission_no || "",
+    name: student.full_name || ""
+  }));
 
   contentPage.innerHTML = `
     <section id="printableClassRegister" class="class-register-print-area">
@@ -1311,10 +1325,7 @@ function renderClassRoster(classRecord) {
         </p>
       </header>
       <div class="class-register-toolbar no-print">
-        <div>
-          <h2>${escapeHTML(classRecord.name)} — Class List</h2>
-          <p>${roster.length} student(s) in this class.</p>
-        </div>
+        <div><h2>${escapeHTML(classRecord.name)} — Class List</h2><p>${roster.length} student(s) in this class.</p></div>
         <div class="class-register-actions">
           <button type="button" class="secondary-button" id="backToClasses">← All classes</button>
           <button type="button" class="primary-button" id="printClassRegister">Print class list</button>
@@ -1327,26 +1338,17 @@ function renderClassRoster(classRecord) {
       </div>
       <div class="table-wrapper class-register-table-wrap">
         <table class="class-register-table">
-          <thead>
-            <tr>
-              <th>No.</th>
-              <th>Admission No.</th>
-              <th>Student Full Name</th>
-              <th>Gender</th>
-              <th>Date of Birth</th>
-              <th>Parent / Guardian Name</th>
-              <th>Parent / Guardian Contact</th>
-              <th>Residence</th>
-              <th>Signature / Remarks</th>
-            </tr>
-          </thead>
+          <thead><tr>
+            <th>No.</th><th>Admission No.</th><th>Student Full Name</th><th>Gender</th>
+            <th>Date of Birth</th><th>Parent / Guardian Name</th><th>Parent / Guardian Contact</th>
+            <th>Residence</th><th>Signature / Remarks</th>
+          </tr></thead>
           <tbody id="classRosterRows"></tbody>
         </table>
       </div>
       <footer class="class-register-footer">
         <span>Class Teacher: __________________________________</span>
-        <span>Signature: __________________________</span>
-        <span>Date: __________________</span>
+        <span>Signature: __________________________</span><span>Date: __________________</span>
       </footer>
     </section>
   `;
@@ -1354,7 +1356,6 @@ function renderClassRoster(classRecord) {
   const search = document.getElementById("classRosterSearch");
   const rows = document.getElementById("classRosterRows");
   const count = document.getElementById("classRosterCount");
-
   const drawRoster = () => {
     const term = search.value.trim().toLowerCase();
     const visible = roster.filter(student =>
@@ -1362,30 +1363,16 @@ function renderClassRoster(classRecord) {
       String(student.admission).toLowerCase().includes(term)
     );
     rows.innerHTML = visible.map((student, index) => `
-      <tr>
-        <td>${index + 1}</td>
-        <td>${escapeHTML(student.admission)}</td>
-        <td>${escapeHTML(student.name)}</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-      </tr>
+      <tr><td>${index + 1}</td><td>${escapeHTML(student.admission)}</td>
+      <td>${escapeHTML(student.name)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
     `).join("") || '<tr><td colspan="9">No students found in this class.</td></tr>';
     count.textContent = `${visible.length} of ${roster.length} students shown`;
   };
-
   search.addEventListener("input", drawRoster);
   drawRoster();
   document.getElementById("backToClasses").addEventListener("click", renderClassesPage);
   document.getElementById("printClassRegister").addEventListener("click", () => window.print());
 }
-
-/* =========================================================
-   ATTENDANCE
-   ========================================================= */
 
 function renderAttendancePage() {
   if (!hasPermission("attendance")) return showAccessDenied();
