@@ -1543,9 +1543,9 @@ function renderResultsPage() {
     if(cleanup)cleanup.insertAdjacentElement("afterend",meritHost);else contentPage.prepend(meritHost);
 
     const meritValue=id=>document.getElementById(id)?.value||"";
-    const sourceStudents=students.slice();
-    const sourceResults=results.slice();
-    const sourceEnrollments=studentSubjectEnrollments.slice();
+    const sourceStudents=meritSourceStudents.slice();
+    const sourceResults=meritSourceResults.slice();
+    const sourceEnrollments=meritSourceEnrollments.slice();
     const allForm4Ids=new Set(meritClasses.map(c=>String(c.id)));
     const isAllForm4=id=>id==="__all_form4__";
     const getEntries=()=>{
