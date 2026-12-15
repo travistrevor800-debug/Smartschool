@@ -10,19 +10,42 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Smartschool">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icons/smartschool-192.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/icons/smartschool-192.svg">
+  <link rel="icon" href="/assets/kirimunge-school-logo.jpg" type="image/jpeg">
+  <link rel="apple-touch-icon" href="/assets/kirimunge-school-logo.jpg">
   <title>Kirimunge Senior School Management System</title>
-  <link rel="stylesheet" href="style.css">\n  <link rel="stylesheet" href="student-panel-upgrade.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="student-panel-upgrade.css">
 </head>
 
 <body>
+  <div id="schoolSplash" class="school-splash" role="status" aria-label="Loading Kirimunge Senior School">
+    <div class="school-splash-card">
+      <img src="/assets/kirimunge-school-logo.jpg" alt="Kirimunge Mixed Day Secondary School crest">
+      <h1>Kirimunge Mixed Day Secondary School</h1>
+      <p>School Management System</p>
+      <div class="school-splash-loader" aria-hidden="true"><span></span></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const splash = document.getElementById("schoolSplash");
+      let hidden = false;
+      const hideSplash = () => {
+        if (hidden || !splash) return;
+        hidden = true;
+        splash.classList.add("is-hiding");
+        window.setTimeout(() => splash.remove(), 500);
+      };
+      window.addEventListener("load", () => window.setTimeout(hideSplash, 650), { once: true });
+      window.setTimeout(hideSplash, 5000);
+    })();
+  </script>
 
   <!-- LOGIN PAGE -->
   <section id="loginPage" class="login-page">
     <div class="login-card">
 
-      <div class="login-logo"><img src="/icons/smartschool-192.svg" alt="Smartschool logo"></div>
+      <div class="login-logo"><img src="/assets/kirimunge-school-logo.jpg" alt="Kirimunge Mixed Day Secondary School crest"></div>
 
       <h1>Kirimunge Senior School</h1>
       <p class="login-subtitle">School Management System</p>
@@ -476,7 +499,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20261214-knec-fix"></script>\n  <script src="student-panel-upgrade.js"></script>
+  <script src="app.js?v=20261215-kirimunge-crest"></script>
+  <script src="student-panel-upgrade.js"></script>
   <script src="admin-forms.js"></script>
   <script src="assistant.js"></script>
   <script src="pwa.js?v=20261214-cache-refresh"></script>
