@@ -156,7 +156,7 @@ async function loadSchoolData(role) {
   const staff = ["admin","teacher","class_teacher"].includes(role);
 
   const [stu, cls, res, asg, ann, bal, pay, invoices, schedules, att, tch, les, materials, contests, docs, comments, teaching, enrolments] = await Promise.all([
-    sb.from("students").select("id, admission_no, full_name, class_id, kcpe_score, classes(name, grade, stream)"),
+    sb.from("students").select("id, admission_no, full_name, class_id, kcpe_score, kcpe_is_test_data, classes(name, grade, stream)"),
     sb.from("classes").select("id, name, grade, stream, class_teacher_id").order("grade").order("name"),
     sb.from("results").select("score, term, academic_year, assessment_type, teacher_comment, is_test_data, student_id, subject_id, students(id, admission_no, full_name, class_id, classes(name, grade, stream)), subjects(name)"),
     sb.from("assignments").select("title, due_at, class_id, subject_id, classes(name), subjects(name)"),
@@ -189,6 +189,7 @@ async function loadSchoolData(role) {
     admission: s.admission_no,
     name: s.full_name,
     kcpeScore: s.kcpe_score === null || s.kcpe_score === undefined ? null : Number(s.kcpe_score),
+    kcpeIsTestData: s.kcpe_is_test_data === true,
     className: s.classes ? s.classes.name : "Unassigned",
     grade: s.classes?.grade || null,
     stream: s.classes?.stream || "",
@@ -1524,7 +1525,7 @@ function renderResultsPage() {
   const visibleStudents = currentUser.role === "student" ? availableStudents.filter(s => s.id === currentUser.studentId) : availableStudents;
   const initialStudentId = currentUser.role === "student" ? (currentUser.studentId || "") : (visibleStudents[0]?.id || "");
   const canManageSubjects = ["admin","class_teacher"].includes(currentUser.role);
-  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove only test-marked results, test-only subject registrations and test-only entry windows. Existing school results, genuine subject registrations and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
+  contentPage.innerHTML = '<div class="page-header results-heading"><div><h2>Academic Report Cards</h2><p>Individual student performance reports, ready to print or save as PDF.</p></div><button class="primary-button" onclick="window.print()">Print / Save PDF</button></div>' + (currentUser.role === "admin" ? '<section class="panel" id="testResultsCleanup"><h3>Testing tools</h3><p>Remove temporary exam marks, test-only subject registrations/windows and temporary KCPE baseline scores. Genuine school results, genuine KCPE entries and student records are kept.</p><button type="button" class="danger-button" id="clearTestResults">Clear all test data</button><span id="testResultsCount" aria-live="polite"></span></section>' : '') +
     (canManageSubjects ? '<section class="panel subject-registration-panel"><h3>Student subject registration · 8-4-4</h3><p>Register only the subjects each student is taking. Subjects not selected remain blank and do not count toward the mean grade.</p><label>Student<select id="subjectRegistrationStudent">'+visibleStudents.map(s=>'<option value="'+escapeHTML(s.id)+'">'+escapeHTML(s.admission+' · '+s.name+' · '+s.className)+'</option>').join("")+'</select></label><div id="subjectRegistrationChecks">Loading subjects…</div></section>' : '') +
     '<div class="panel report-controls">' +
     ((currentUser.role !== "student") ? '<label>Student<select id="reportStudent">' + visibleStudents.map(s=>'<option value="' + escapeHTML(s.id) + '">' + escapeHTML(s.admission + " - " + s.name) + '</option>').join("") + '</select></label>' : '') +
@@ -1548,7 +1549,7 @@ function renderResultsPage() {
     if(currentUser.role==="admin"){
       const baselinePanel=document.createElement("section");
       baselinePanel.className="panel kcpe-baseline-panel";
-      baselinePanel.innerHTML='<h3>KCPE Entry Baselines</h3><p>Enter each Form 4 student’s official KCPE aggregate (0–500). These scores are used to calculate VAP.</p><div class="kcpe-baseline-form"><label>Student<select id="kcpeBaselineStudent">'+meritSourceStudents.filter(st=>allForm4Ids.has(String(st.classId))).sort((a,b)=>a.name.localeCompare(b.name)).map(st=>'<option value="'+escapeHTML(st.id)+'">'+escapeHTML(st.admission+' · '+st.name+' · '+st.className)+'</option>').join("")+'</select></label><label>KCPE marks (out of 500)<input id="kcpeBaselineScore" type="number" min="0" max="500" step="0.01" placeholder="e.g. 401"></label><button type="button" class="primary-button" id="saveKcpeBaseline">Save KCPE baseline</button></div><p id="kcpeBaselineStatus" aria-live="polite"></p>';
+      baselinePanel.innerHTML='<h3>KCPE Entry Baselines</h3><p>Enter each Form 4 student’s KCPE aggregate (0–500). Temporary test scores are marked and removed by Clear all test data; entering a verified score replaces the temporary value.</p><div class="kcpe-baseline-form"><label>Student<select id="kcpeBaselineStudent">'+meritSourceStudents.filter(st=>allForm4Ids.has(String(st.classId))).sort((a,b)=>a.name.localeCompare(b.name)).map(st=>'<option value="'+escapeHTML(st.id)+'">'+escapeHTML(st.admission+' · '+st.name+' · '+st.className)+'</option>').join("")+'</select></label><label>KCPE marks (out of 500)<input id="kcpeBaselineScore" type="number" min="0" max="500" step="0.01" placeholder="e.g. 401"></label><button type="button" class="primary-button" id="saveKcpeBaseline">Save KCPE baseline</button></div><p id="kcpeBaselineStatus" aria-live="polite"></p>';
       meritHost.insertAdjacentElement("beforebegin",baselinePanel);
       const baselineStudent=document.getElementById("kcpeBaselineStudent"),baselineScore=document.getElementById("kcpeBaselineScore");
       const loadBaseline=()=>{const st=meritSourceStudents.find(x=>x.id===baselineStudent.value);baselineScore.value=st?.kcpeScore??"";};
@@ -1558,10 +1559,10 @@ function renderResultsPage() {
         if(!studentId){status.textContent="Select a Form 4 student.";return;}
         if(raw===""||!Number.isFinite(score)||score<0||score>500){status.textContent="Enter a valid KCPE score from 0 to 500.";return;}
         const button=document.getElementById("saveKcpeBaseline");button.disabled=true;button.textContent="Saving…";
-        const {error}=await sb.from("students").update({kcpe_score:score}).eq("id",studentId);
+        const {error}=await sb.from("students").update({kcpe_score:score,kcpe_is_test_data:false}).eq("id",studentId);
         button.disabled=false;button.textContent="Save KCPE baseline";
         if(error){status.textContent="Could not save baseline: "+error.message;return;}
-        const student=meritSourceStudents.find(x=>x.id===studentId);if(student)student.kcpeScore=score;
+        const student=meritSourceStudents.find(x=>x.id===studentId);if(student){student.kcpeScore=score;student.kcpeIsTestData=false;}
         status.textContent="KCPE baseline saved. Merit list and VAP have been recalculated.";
         drawMeritList();
       });
@@ -1690,10 +1691,11 @@ function renderResultsPage() {
         sb.from("student_subjects").select("id",{count:"exact",head:true}).eq("is_test_data",true),
         sb.from("result_entry_windows").select("id",{count:"exact",head:true}).eq("is_test_data",true)
       ]);
-      if(countLabel)countLabel.textContent=error||registrations.error||windows.error?" Test-data count unavailable.":" "+(count||0)+" test result(s), "+(registrations.count||0)+" test subject registration(s), and "+(windows.count||0)+" test entry window(s) stored.";
+      const kcpe=await sb.from("students").select("id",{count:"exact",head:true}).eq("kcpe_is_test_data",true);
+      if(countLabel)countLabel.textContent=error||registrations.error||windows.error||kcpe.error?" Test-data count unavailable.":" "+(count||0)+" test result(s), "+(registrations.count||0)+" test subject registration(s), "+(windows.count||0)+" test entry window(s), and "+(kcpe.count||0)+" temporary KCPE score(s) stored.";
     });
     clearButton?.addEventListener("click",async()=>{
-      const confirmation=prompt('This permanently deletes only test-marked results, test-only subject registrations and test-only entry windows. Type DELETE TEST RESULTS to continue.');
+      const confirmation=prompt('This permanently deletes test-marked exam results, test-only subject registrations/windows, and temporary KCPE scores. Genuine records are preserved. Type DELETE TEST RESULTS to continue.');
       if(confirmation!=="DELETE TEST RESULTS")return;
       clearButton.disabled=true;clearButton.textContent="Clearing…";
       const {data:resultsDeleted,error:resultsError}=await sb.from("results").delete().eq("is_test_data",true).select("id");
@@ -1702,7 +1704,9 @@ function renderResultsPage() {
       if(registrations.error){alert("Test results were cleared, but test subject registrations could not be cleared: "+registrations.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
       const windows=await sb.from("result_entry_windows").delete().eq("is_test_data",true).select("id");
       if(windows.error){alert("Test results and registrations were cleared, but test entry windows could not be cleared: "+windows.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
-      alert("Deleted "+(resultsDeleted||[]).length+" test result(s), "+(registrations.data||[]).length+" test subject registration(s), and "+(windows.data||[]).length+" test entry window(s). Genuine records were not touched.");
+      const kcpe=await sb.from("students").update({kcpe_score:null,kcpe_is_test_data:false}).eq("kcpe_is_test_data",true).select("id");
+      if(kcpe.error){alert("Exam test data was cleared, but temporary KCPE scores could not be cleared: "+kcpe.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
+      alert("Deleted "+(resultsDeleted||[]).length+" test result(s), "+(registrations.data||[]).length+" test subject registration(s), "+(windows.data||[]).length+" test entry window(s), and "+(kcpe.data||[]).length+" temporary KCPE score(s). Genuine records were not touched.");
       window.location.reload();
     });
   }
