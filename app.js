@@ -1538,7 +1538,7 @@ function renderResultsPage() {
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
-    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Automatically recalculated from submitted results across all Form 4 streams. No manual generation is required.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (Excel / CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Automatically recalculated from submitted results across all Form 4 streams. No manual generation is required.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download CSV</button><button type="button" class="secondary-button" id="downloadMeritExcel">Download Excel</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div><p id="meritDownloadStatus" class="muted" role="status" aria-live="polite"></p>'+
       '<div class="results-merit-filters"><label>Class group<select id="meritClass"><option value="__all_form4__">All Form 4 Classes (Combined)</option>'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
       '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
       '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
@@ -1666,26 +1666,52 @@ function renderResultsPage() {
         '<div class="table-wrapper merit-wide-table-wrap"><table class="results-merit-table merit-reference-table"><thead>'+groupHeader+'<tr><th>Pos</th><th>Adm</th><th>Student Name</th><th>Stream</th><th>KCPE</th>'+totalCells+'<th>Tot Mk</th><th>Avg %</th><th>Tot Pts</th><th>Mn Pts</th><th>Grade</th><th>VAP</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
         '<p class="results-merit-note">Positions are ranked across the selected Form 4 streams. Ties on mean score and total points share a position. VAP = KCSE mean points (out of 12) minus the KCPE baseline converted to the same scale (KCPE ÷ 500 × 12). KCPE/VAP remain blank until a verified baseline is entered. Students with fewer than seven registered subjects are shown as X and are not assigned a numeric position.</p>';
     };
-    document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
-      const {entries,selectedClasses,term,year,subjects}=getEntries();
-      if(!entries.length){alert("There are no Form 4 results to download for this selection.");return;}
+    const buildMeritExportRows=()=>{
+      const {entries,term,year,subjects}=getEntries();
       const ranked=rankEntries(entries);
-      const headers=["Position","Admission No.","Student Name","Stream","KCPE Baseline",...subjects.map(s=>s.name+" Mark/Grade"),"Total Marks","Average %","Total Points","Mean Points","Mean Grade","VAP","Term","Academic Year","Record Type"];
-      const lines=[headers.map(csvQuote).join(",")];
-      ranked.forEach(entry=>{const kcpe=entry.student.kcpeScore,vap=kcpe===null||kcpe===undefined||entry.meanPoints===null?"":(entry.meanPoints-(Number(kcpe)/500*12)).toFixed(2);lines.push([entry.position,entry.student.admission,entry.student.name,entry.stream,kcpe??"",...subjects.map(sub=>{const c=entry.subjectCells[sub.id];return c?Math.round(c.mark)+" "+c.grade:"";}),entry.totalMarks===null?"":Math.round(entry.totalMarks),entry.mean===null?"":entry.mean.toFixed(2),entry.points??"",entry.meanPoints===null?"":entry.meanPoints.toFixed(2),entry.grade,vap,term,year,entry.test?"TEST":"Official"].map(csvQuote).join(","));});
+      const headers=["Position","Admission No.","Student Name","Stream","KCPE Baseline",...subjects.map(x=>x.name+" Mark/Grade"),"Total Marks","Average %","Total Points","Mean Points","Mean Grade","VAP","Term","Academic Year","Record Type"];
+      const rows=ranked.map(entry=>{
+        const kcpe=entry.student.kcpeScore;
+        const vap=kcpe===null||kcpe===undefined||entry.meanPoints===null?"":(entry.meanPoints-(Number(kcpe)/500*12)).toFixed(2);
+        return [entry.position,entry.student.admission,entry.student.name,entry.stream,kcpe??"",...subjects.map(sub=>{const c=entry.subjectCells[sub.id];return c?Math.round(c.mark)+" "+c.grade:"";}),entry.totalMarks===null?"":Math.round(entry.totalMarks),entry.mean===null?"":entry.mean.toFixed(2),entry.points??"",entry.meanPoints===null?"":entry.meanPoints.toFixed(2),entry.grade,vap,term,year,entry.test?"TEST":"Official"];
+      });
+      return {headers,rows,term,year};
+    };
+    const publishMeritDownload=(blob,fileName,format)=>{
+      const status=document.getElementById("meritDownloadStatus");
+      if(!status)return;
+      status.replaceChildren();
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;link.download=fileName;link.className="merit-download-fallback";
+      link.textContent="Tap here to download the "+format+" file";
+      link.setAttribute("aria-label","Download merit list "+format);
+      status.append("Your "+format+" file is ready. If it did not download automatically, ");
+      status.appendChild(link);
+      const autoLink=document.createElement("a");
+      autoLink.href=url;autoLink.download=fileName;autoLink.style.position="fixed";autoLink.style.left="-10000px";
+      document.body.appendChild(autoLink);
+      try{autoLink.click();}catch(error){/* The visible download link remains available. */}
+      window.setTimeout(()=>autoLink.remove(),1000);
+      window.setTimeout(()=>URL.revokeObjectURL(url),5*60*1000);
+    };
+    const meritFileLabel=()=>{
+      const term=meritValue("meritTerm"),year=meritValue("meritYear");
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
-      const csvContent="\uFEFF"+lines.join("\r\n");
-      const fileName="Merit-List-"+label+"-"+String(term).replace(/[^a-z0-9_-]/gi,"-")+"-"+String(year).replace(/[^a-z0-9_-]/gi,"-")+".csv";
-      try{
-        const blob=new Blob([csvContent],{type:"text/csv;charset=utf-8;"});
-        const url=URL.createObjectURL(blob),link=document.createElement("a");
-        link.href=url;link.download=fileName;link.style.display="none";link.setAttribute("aria-hidden","true");
-        document.body.appendChild(link);link.click();
-        window.setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},30000);
-      }catch(downloadError){
-        const fallback="data:text/csv;charset=utf-8,"+encodeURIComponent(csvContent);
-        const link=document.createElement("a");link.href=fallback;link.download=fileName;link.target="_blank";document.body.appendChild(link);link.click();link.remove();
-      }
+      return "Merit-List-"+label+"-"+String(term).replace(/[^a-z0-9_-]/gi,"-")+"-"+String(year).replace(/[^a-z0-9_-]/gi,"-");
+    };
+    document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
+      const {headers,rows}=buildMeritExportRows();
+      if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
+      const csv=[headers,...rows].map(row=>row.map(csvQuote).join(",")).join("\r\n");
+      publishMeritDownload(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}),meritFileLabel()+".csv","CSV");
+    });
+    document.getElementById("downloadMeritExcel")?.addEventListener("click",()=>{
+      const {headers,rows}=buildMeritExportRows();
+      if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
+      const cell=value=>"<td>"+escapeHTML(String(value??""))+"</td>";
+      const table="<html><head><meta charset=\"utf-8\"><title>Form Four Merit List</title></head><body><h2>Kirimunge Senior School — Form Four Merit List</h2><table border=\"1\"><thead><tr>"+headers.map(x=>"<th>"+escapeHTML(x)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(cell).join("")+"</tr>").join("")+"</tbody></table></body></html>";
+      publishMeritDownload(new Blob(["\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"}),meritFileLabel()+".xls","Excel");
     });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
