@@ -806,3 +806,13 @@ tbody tr:hover { background: #f8f9fc; }
   body.print-merit-list .merit-reference-table th,body.print-merit-list .merit-reference-table td{padding:3px!important;white-space:normal!important}
   body.print-merit-list .merit-reference-table th:nth-child(3),body.print-merit-list .merit-reference-table td:nth-child(3){min-width:100px}
 }
+
+
+/* KCPE baseline entry for Form Four VAP */
+.kcpe-baseline-panel{margin:12px 0}
+.kcpe-baseline-form{display:grid;grid-template-columns:minmax(220px,2fr) minmax(160px,1fr) auto;gap:12px;align-items:end}
+.kcpe-baseline-form label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.kcpe-baseline-form input,.kcpe-baseline-form select{width:100%;min-width:0}
+#kcpeBaselineStatus{margin:8px 0 0;color:var(--muted);font-size:.9rem}
+@media(max-width:720px){.kcpe-baseline-form{grid-template-columns:1fr}.kcpe-baseline-form button{width:100%}}
+@media print{.kcpe-baseline-panel{display:none!important}}
