@@ -1677,23 +1677,34 @@ function renderResultsPage() {
       });
       return {headers,rows,term,year};
     };
-    const publishMeritDownload=(blob,fileName,format)=>{
+    const publishMeritDownload=async(blob,fileName,format)=>{
       const status=document.getElementById("meritDownloadStatus");
-      if(!status)return;
+      if(!status){alert("The download area is unavailable. Please reload the Results page and try again.");return;}
       status.replaceChildren();
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");
-      link.href=url;link.download=fileName;link.className="merit-download-fallback";
-      link.textContent="Tap here to download the "+format+" file";
+      link.href=url;
+      link.download=fileName;
+      link.className="merit-download-fallback";
+      link.textContent="Download "+format+" file";
       link.setAttribute("aria-label","Download merit list "+format);
-      status.append("Your "+format+" file is ready. If it did not download automatically, ");
+      link.setAttribute("rel","noopener");
+      status.append("Your "+format+" merit list is ready. ");
       status.appendChild(link);
-      const autoLink=document.createElement("a");
-      autoLink.href=url;autoLink.download=fileName;autoLink.style.position="fixed";autoLink.style.left="-10000px";
-      document.body.appendChild(autoLink);
-      try{autoLink.click();}catch(error){/* The visible download link remains available. */}
-      window.setTimeout(()=>autoLink.remove(),1000);
-      window.setTimeout(()=>URL.revokeObjectURL(url),5*60*1000);
+      status.scrollIntoView({behavior:"smooth",block:"nearest"});
+      const file=typeof File==="function"?new File([blob],fileName,{type:blob.type,lastModified:Date.now()}):null;
+      if(file&&navigator.share&&navigator.canShare){
+        try{
+          if(navigator.canShare({files:[file]})){
+            status.insertBefore(document.createTextNode("Choose Save to device or a spreadsheet app in the Android share panel. "),link);
+            await navigator.share({files:[file],title:"Kirimunge Form Four Merit List",text:"Form Four merit list"});
+            status.insertBefore(document.createTextNode("File shared successfully. "),link);
+          }
+        }catch(error){
+          if(error?.name!=="AbortError")status.insertBefore(document.createTextNode("Use the download link below. "),link);
+        }
+      }
+      window.setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
     };
     const meritFileLabel=()=>{
       const term=meritValue("meritTerm"),year=meritValue("meritYear");
