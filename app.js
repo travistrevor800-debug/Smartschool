@@ -260,7 +260,11 @@ async function loadSchoolData(role) {
 
   teachers = tch.data.map(t => ({id:t.id,name:t.full_name,subject:""}));
   await loadResultEntryWindows();
-  meritSourceStudents=students.slice();\n  meritSourceResults=results.slice();\n  meritSourceEnrollments=studentSubjectEnrollments.slice();\n  meritSourceClasses=classRecords.slice();\n  restrictStaffDataToAssignments();
+  meritSourceStudents=students.slice();
+  meritSourceResults=results.slice();
+  meritSourceEnrollments=studentSubjectEnrollments.slice();
+  meritSourceClasses=classRecords.slice();
+  restrictStaffDataToAssignments();
 }
 
 async function loadResultEntryWindows() {
@@ -389,7 +393,11 @@ const pageInfo = {
    SAMPLE DATA
    ========================================================= */
 
-let students = [];\nlet meritSourceStudents = [];\nlet meritSourceResults = [];\nlet meritSourceEnrollments = [];\nlet meritSourceClasses = [];
+let students = [];
+let meritSourceStudents = [];
+let meritSourceResults = [];
+let meritSourceEnrollments = [];
+let meritSourceClasses = [];
 
 
 let teachers = [];
@@ -1594,7 +1602,7 @@ function renderResultsPage() {
       const lines=[["Position","Admission No.","Student Name","Class / Stream","Term","Academic Year","Mean Score","Grade","Points","Subjects","Record Type"].map(quote).join(",")];
       ranked.forEach(entry=>lines.push([entry.position,entry.student.admission,entry.student.name,entry.className,term,year,entry.mean===null?"":entry.mean.toFixed(2),entry.grade,entry.points??"",entry.subjects,entry.test?"TEST":"Official"].map(quote).join(",")));
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
-      const blob=new Blob(["\\uFEFF"+lines.join("\\r\\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+      const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
       link.href=url;link.download="Merit-List-"+label+"-"+term+"-"+year+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
     });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
