@@ -1537,7 +1537,7 @@ function renderResultsPage() {
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
-    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Combined ranking across all Form 4 streams, using the 7-subject KCSE grading model.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Automatically recalculated from submitted results across all Form 4 streams. No manual generation is required.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
       '<div class="results-merit-filters"><label>Class group<select id="meritClass"><option value="__all_form4__">All Form 4 Classes (Combined)</option>'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
       '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
       '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
@@ -1663,7 +1663,7 @@ function renderResultsPage() {
         summary+
         '<div class="results-merit-meta"><strong>'+(combined?'ALL FORM 4 CLASSES — COMBINED':escapeHTML(selectedClasses[0].name))+'</strong><span>'+ranked.length+' candidates · '+completed.length+' ranked with 7 subjects</span></div>'+
         '<div class="table-wrapper merit-wide-table-wrap"><table class="results-merit-table merit-reference-table"><thead>'+groupHeader+'<tr><th>Pos</th><th>Adm</th><th>Student Name</th><th>Stream</th><th>KCPE</th>'+totalCells+'<th>Tot Mk</th><th>Avg %</th><th>Tot Pts</th><th>Mn Pts</th><th>Grade</th><th>VAP</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
-        '<p class="results-merit-note">Positions are ranked across the selected Form 4 streams. Ties on mean score and total points share a position. KCPE baseline and VAP show “—” until verified KCPE entry marks are recorded for students. Students with fewer than seven registered subjects are shown as X and are not assigned a numeric position.</p>';
+        '<p class="results-merit-note">Positions are ranked across the selected Form 4 streams. Ties on mean score and total points share a position. VAP = KCSE mean points (out of 12) minus the KCPE baseline converted to the same scale (KCPE ÷ 500 × 12). KCPE/VAP remain blank until a verified baseline is entered. Students with fewer than seven registered subjects are shown as X and are not assigned a numeric position.</p>';
     };
     document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
       const {entries,selectedClasses,term,year,subjects}=getEntries();
