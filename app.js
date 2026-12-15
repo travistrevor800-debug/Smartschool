@@ -1538,7 +1538,7 @@ function renderResultsPage() {
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
-    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Automatically recalculated from submitted results across all Form 4 streams. No manual generation is required.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
+    meritHost.innerHTML='<div class="results-merit-heading"><div><h3>Form Four Class Merit List & Value-Added Progress</h3><p>Automatically recalculated from submitted results across all Form 4 streams. No manual generation is required.</p></div><div class="results-merit-actions"><button type="button" class="secondary-button" id="downloadMeritCsv">Download merit list (Excel / CSV)</button><button type="button" class="secondary-button" id="printMeritList">Print / Save PDF</button></div></div>'+
       '<div class="results-merit-filters"><label>Class group<select id="meritClass"><option value="__all_form4__">All Form 4 Classes (Combined)</option>'+meritClasses.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'</select></label>'+
       '<label>Term<select id="meritTerm">'+terms.map(t=>'<option value="'+escapeHTML(t)+'">'+escapeHTML(t)+'</option>').join("")+'</select></label>'+
       '<label>Academic year<select id="meritYear">'+years.map(y=>'<option value="'+escapeHTML(y)+'">'+escapeHTML(y)+'</option>').join("")+'</select></label></div>'+
@@ -1660,7 +1660,7 @@ function renderResultsPage() {
         '<div><span>MEAN KCPE ENTRY (/500)</span><strong>'+(classMeanKcpe===null?"Not recorded":classMeanKcpe.toFixed(1))+'</strong></div>'+
         '<div><span>CLASS MEAN VAP</span><strong>'+(classMeanVap===null?"Not available":(classMeanVap>0?"+":"")+classMeanVap.toFixed(2))+'</strong></div>'+
         '<div><span>UNIVERSITY DIRECT ENTRY (C+)</span><strong>'+directEntry+' / '+ranked.length+'</strong></div></div>';
-      host.innerHTML='<div class="merit-print-title"><h2>KIRIMUNGE SENIOR SCHOOL</h2><h3>FORM FOUR END-OF-TERM CLASS MERIT LIST &amp; VALUE-ADDED PROGRESS (VAP)</h3><p>'+escapeHTML(term)+' · '+escapeHTML(year)+' · KNEC 7-Subject Grading System (Max 84 Points)</p></div>'+
+      host.innerHTML='<div class="merit-print-title"><img class="merit-school-logo" src="/icons/smartschool-192.svg" alt="Smartschool logo"><h2>KIRIMUNGE SENIOR SCHOOL</h2><h3>FORM FOUR END-OF-TERM CLASS MERIT LIST &amp; VALUE-ADDED PROGRESS (VAP)</h3><p>'+escapeHTML(term)+' · '+escapeHTML(year)+' · KNEC 7-Subject Grading System (Max 84 Points)</p></div>'+
         summary+
         '<div class="results-merit-meta"><strong>'+(combined?'ALL FORM 4 CLASSES — COMBINED':escapeHTML(selectedClasses[0].name))+'</strong><span>'+ranked.length+' candidates · '+completed.length+' ranked with 7 subjects</span></div>'+
         '<div class="table-wrapper merit-wide-table-wrap"><table class="results-merit-table merit-reference-table"><thead>'+groupHeader+'<tr><th>Pos</th><th>Adm</th><th>Student Name</th><th>Stream</th><th>KCPE</th>'+totalCells+'<th>Tot Mk</th><th>Avg %</th><th>Tot Pts</th><th>Mn Pts</th><th>Grade</th><th>VAP</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
@@ -1674,8 +1674,18 @@ function renderResultsPage() {
       const lines=[headers.map(csvQuote).join(",")];
       ranked.forEach(entry=>{const kcpe=entry.student.kcpeScore,vap=kcpe===null||kcpe===undefined||entry.meanPoints===null?"":(entry.meanPoints-(Number(kcpe)/500*12)).toFixed(2);lines.push([entry.position,entry.student.admission,entry.student.name,entry.stream,kcpe??"",...subjects.map(sub=>{const c=entry.subjectCells[sub.id];return c?Math.round(c.mark)+" "+c.grade:"";}),entry.totalMarks===null?"":Math.round(entry.totalMarks),entry.mean===null?"":entry.mean.toFixed(2),entry.points??"",entry.meanPoints===null?"":entry.meanPoints.toFixed(2),entry.grade,vap,term,year,entry.test?"TEST":"Official"].map(csvQuote).join(","));});
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
-      const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-      link.href=url;link.download="Merit-List-"+label+"-"+term+"-"+year+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+      const csvContent="\uFEFF"+lines.join("\r\n");
+      const fileName="Merit-List-"+label+"-"+String(term).replace(/[^a-z0-9_-]/gi,"-")+"-"+String(year).replace(/[^a-z0-9_-]/gi,"-")+".csv";
+      try{
+        const blob=new Blob([csvContent],{type:"text/csv;charset=utf-8;"});
+        const url=URL.createObjectURL(blob),link=document.createElement("a");
+        link.href=url;link.download=fileName;link.style.display="none";link.setAttribute("aria-hidden","true");
+        document.body.appendChild(link);link.click();
+        window.setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},30000);
+      }catch(downloadError){
+        const fallback="data:text/csv;charset=utf-8,"+encodeURIComponent(csvContent);
+        const link=document.createElement("a");link.href=fallback;link.download=fileName;link.target="_blank";document.body.appendChild(link);link.click();link.remove();
+      }
     });
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
@@ -1799,7 +1809,7 @@ function renderResultsPage() {
     if(!student||(!rows.length&&!expectedWindows.length)){out.innerHTML='<div class="panel"><p>No results or scheduled assessments are available for this student, term and academic year.</p></div>';return;}
     const subjectRows=rows.map(r=>({row:r,rank:(r.isMissing?"—":canRank?1+classRows.filter(x=>x.subject===r.subject&&x.marks>r.marks).length:"—")}));
     out.innerHTML=(currentUser.role==="student" ? '<div class="report-download-actions"><button type="button" class="primary-button" id="downloadMyReport">Download my results (PDF)</button></div>' : '') + '<article class="report-card">' +
-      '<header class="report-school-header"><div class="report-school-crest">🏫</div><div><h2>KIRIMUNGE SENIOR SCHOOL</h2><p>ACADEMIC PERFORMANCE REPORT</p><strong>'+escapeHTML(term.toUpperCase())+' · '+escapeHTML(year)+'</strong></div></header>' +
+      '<header class="report-school-header"><div class="report-school-crest"><img src="/icons/smartschool-192.svg" alt="Smartschool logo"></div><div><h2>KIRIMUNGE SENIOR SCHOOL</h2><p>ACADEMIC PERFORMANCE REPORT</p><strong>'+escapeHTML(term.toUpperCase())+' · '+escapeHTML(year)+'</strong></div></header>' +
       '<section class="report-student"><div class="report-photo">'+(photoUrl?'<img src="'+escapeHTML(photoUrl)+'" alt="Student passport photograph">':'<span>Student<br>Photo</span>')+'</div>' +
       '<div class="report-student-details"><h3>'+escapeHTML(student.name)+'</h3><p><b>Admission No:</b> '+escapeHTML(student.admission)+'</p><p><b>Class:</b> '+escapeHTML(student.className)+'</p><p><b>Academic year:</b> '+escapeHTML(year)+'</p></div>' +
       '<div class="report-summary"><div><small>Mean score</small><strong>'+(average===null?"X":average.toFixed(1)+"%")+'</strong></div><div><small>Overall grade</small><strong>'+overallGrade+'</strong></div><div><small>Mean points</small><strong>'+(isCbeClass(student)||meanPoints===null?"—":meanPoints.toFixed(2))+'</strong></div><div><small>Completed subjects</small><strong>'+completedSubjectCount+" / "+countedSubjectIds.size+'</strong></div><div><small>Total points</small><strong>'+(isCbeClass(student)?"—":points)+'</strong></div><div><small>Stream position</small><strong>'+(position||"—")+' / '+(positions.length||"—")+'</strong></div><div><small>Overall position</small><strong>'+(overallPosition||"—")+' / '+(gradePositions.length||"—")+'</strong></div></div></section>' +
