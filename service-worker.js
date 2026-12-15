@@ -1,4 +1,4 @@
-const CACHE_NAME = "smartschool-shell-v2";
+const CACHE_NAME = "smartschool-shell-v3-kirimunge-crest";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -9,6 +9,7 @@ const APP_SHELL = [
   "/assistant.js",
   "/pwa.js",
   "/manifest.webmanifest",
+  "/assets/kirimunge-school-logo.jpg",
   "/icons/smartschool-192.svg",
   "/icons/smartschool-512.svg"
 ];
