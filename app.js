@@ -1530,7 +1530,8 @@ function renderResultsPage() {
     '<label>Academic year<select id="reportYear">' + years.map(y=>'<option value="' + escapeHTML(y) + '">' + escapeHTML(y) + '</option>').join("") + '</select></label></div><div id="reportCardOutput"></div>';
 
   if (["admin","class_teacher"].includes(currentUser.role)) {
-    const meritClasses=[...classRecords].filter(c=>/^Form\\s*4\\b/i.test(c.name||"")).sort((a,b)=>a.name.localeCompare(b.name));
+    const accessibleForm4Ids=assignedClassIds();
+    const meritClasses=[...meritSourceClasses].filter(c=>/^Form\s*4\b/i.test(c.name||"")&&(currentUser.role==="admin"||accessibleForm4Ids.has(String(c.id)))).sort((a,b)=>a.name.localeCompare(b.name));
     const meritHost=document.createElement("section");
     meritHost.className="panel results-merit-panel";
     meritHost.id="resultsMeritList";
