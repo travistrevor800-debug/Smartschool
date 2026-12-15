@@ -849,3 +849,7 @@ tbody tr:hover { background: #f8f9fc; }
 @keyframes schoolSplashProgress{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
 @media(prefers-reduced-motion:reduce){.school-splash,.school-splash-loader span{transition:none;animation:none}}
 @media print{.school-splash{display:none!important}}
+
+.results-merit-actions{display:flex;flex-wrap:wrap;gap:8px}
+#meritDownloadStatus{margin:10px 0;padding:8px 0;overflow-wrap:anywhere}
+.merit-download-fallback{display:inline-block;margin-left:4px;padding:8px 12px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;font-weight:700;text-decoration:underline}
