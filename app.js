@@ -1590,7 +1590,6 @@ function renderResultsPage() {
         const subjectMarks=new Map();
         rows.forEach(r=>{const values=subjectMarks.get(r.subjectId)||[];values.push(r.marks);subjectMarks.set(r.subjectId,values);});
         const averages=[...subjectMarks.entries()].map(([id,values])=>({id,mark:values.reduce((a,b)=>a+b,0)/values.length,name:(subjectCatalog.find(x=>x.id===id)?.name||"").trim(),normalized:(subjectCatalog.find(x=>x.id===id)?.name||"").trim().toLowerCase()}));
-        if(!averages.length)return null;
         const subjectCells={};
         averages.forEach(x=>{subjectCells[x.id]={mark:x.mark,grade:kcseSubjectGrade(x.mark),name:x.name};});
         const selected=kcseBestSeven(averages.map(x=>({id:x.id,name:x.normalized,mark:x.mark,points:KCSE_GRADE_POINTS[kcseSubjectGrade(x.mark)]||0})));
@@ -1599,7 +1598,7 @@ function renderResultsPage() {
         const totalMarks=complete?selected.selected.reduce((n,x)=>n+x.mark,0):null;
         const mean=complete?totalMarks/7:null;
         return {student,className:student.className||"Form 4",stream:student.stream||student.className?.replace(/^Form\s*4\s*/i,"")||"",mean,totalMarks,grade:complete?kcseMeanGrade(points/7):"X",points,meanPoints:complete?points/7:null,subjects:averages.length,subjectCells,test:rows.some(r=>r.isTestData)};
-      }).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||a.student.name.localeCompare(b.student.name));
+      }).filter(Boolean).sort((a,b)=>(b.mean??-1)-(a.mean??-1)||(b.points??-1)-(a.points??-1)||String(a.student?.name||"").localeCompare(String(b.student?.name||"")));
       const usedSubjectIds=[...new Set(entries.flatMap(e=>Object.keys(e.subjectCells)))];
       const subjects=usedSubjectIds.map(id=>({id,name:subjectCatalog.find(x=>x.id===id)?.name||"Subject"})).sort((a,b)=>{
         const an=a.name.trim().toLowerCase(),bn=b.name.trim().toLowerCase();
