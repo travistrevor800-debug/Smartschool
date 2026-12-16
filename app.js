@@ -1907,7 +1907,49 @@ function renderResultsPage() {
       '<div class="report-comment-dates"><label>Closing date<input id="editReportClosingDate" type="date" value="'+escapeHTML(note?.closing_date||"")+'"></label><label>Reopening date<input id="editReportReopeningDate" type="date" value="'+escapeHTML(note?.reopening_date||"")+'"></label></div><button type="button" class="primary-button" id="saveReportRemarks">Save approved remarks</button></section>' : '');
   };
   contentPage.addEventListener("click", async event => {
-    if(event.target?.id==="downloadMyReport"){document.body.classList.add("print-student-report");window.print();return;}
+    if(event.target?.id==="downloadMyReport"){
+      event.preventDefault();
+      const button=event.target;
+      const card=document.querySelector("#reportCardOutput .report-card");
+      if(!card){alert("Your report card is not ready yet. Please wait for it to load.");return;}
+      if(typeof window.html2canvas!=="function"||typeof window.jspdf?.jsPDF!=="function"){
+        alert("The PDF download service has not loaded. Please refresh the page and try again.");
+        return;
+      }
+      const original=button.textContent;
+      button.disabled=true;button.textContent="Preparing PDF…";
+      let stage;
+      try{
+        stage=document.createElement("div");
+        stage.setAttribute("aria-hidden","true");
+        stage.style.cssText="position:fixed;left:-20000px;top:0;width:1122px;background:#fff;z-index:-1;pointer-events:none;";
+        const clone=card.cloneNode(true);
+        clone.style.cssText+="width:1122px;max-width:none;margin:0;padding:28px;box-sizing:border-box;border:0;border-radius:0;box-shadow:none;background:#fff;";
+        clone.querySelectorAll("img").forEach(img=>{img.crossOrigin="anonymous";});
+        stage.appendChild(clone);document.body.appendChild(stage);
+        await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>{
+          if(img.complete)return Promise.resolve();
+          return new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,4000);});
+        }));
+        const canvas=await window.html2canvas(clone,{scale:1.5,backgroundColor:"#ffffff",useCORS:true,allowTaint:false,logging:false,windowWidth:1122});
+        const {jsPDF}=window.jspdf;
+        const pdf=new jsPDF({orientation:"landscape",unit:"mm",format:"a4",compress:true});
+        const pageW=297,pageH=210,margin=5;
+        const ratio=Math.min((pageW-margin*2)/canvas.width,(pageH-margin*2)/canvas.height);
+        const width=canvas.width*ratio,height=canvas.height*ratio;
+        const x=(pageW-width)/2,y=(pageH-height)/2;
+        pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",x,y,width,height,undefined,"FAST");
+        const safeName=String(card.querySelector(".report-student-details h3")?.textContent||"Student").trim().replace(/[^a-z0-9_-]+/gi,"-");
+        const term=String(card.querySelector(".report-school-header strong")?.textContent||"Results").trim().replace(/[^a-z0-9_-]+/gi,"-");
+        pdf.save("Kirimunge-Results-"+safeName+"-"+term+".pdf");
+      }catch(error){
+        console.error("Student PDF download failed:",error);
+        alert("Could not download your results PDF. Please refresh and try again. "+(error?.message||""));
+      }finally{
+        stage?.remove();button.disabled=false;button.textContent=original;
+      }
+      return;
+    }
     if (event.target?.id !== "saveReportRemarks") return;
     const button=event.target;
     const classInput=document.getElementById("editClassTeacherRemark");
