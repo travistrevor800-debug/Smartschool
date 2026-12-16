@@ -858,3 +858,6 @@ tbody tr:hover { background: #f8f9fc; }
 .results-merit-actions button{position:relative;z-index:2;pointer-events:auto;touch-action:manipulation;cursor:pointer}
 .results-merit-actions button:disabled{opacity:.65;cursor:wait}
 #meritDownloadStatus{min-height:1.5em;overflow-wrap:anywhere}
+
+#studentPdfReadyLink{background:var(--navy,#172b4d);color:#fff;border-radius:8px;padding:10px 16px;font-weight:700}
+#studentPdfDownloadNote{margin:8px 0;color:var(--ink,#18222f);font-size:.9rem}
