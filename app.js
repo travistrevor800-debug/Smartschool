@@ -1711,20 +1711,15 @@ function renderResultsPage() {
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
       return "Merit-List-"+label+"-"+String(term).replace(/[^a-z0-9_-]/gi,"-")+"-"+String(year).replace(/[^a-z0-9_-]/gi,"-");
     };
-    meritHost.addEventListener("click",async event=>{
-      const button=event.target instanceof Element?event.target.closest("#downloadMeritCsv,#downloadMeritExcel"):null;
-      if(!button||!meritHost.contains(button))return;
-      event.preventDefault();
-      event.stopPropagation();
+    const handleMeritExport=async(format,button)=>{
       const status=meritHost.querySelector("#meritDownloadStatus");
-      const format=button.id==="downloadMeritExcel"?"Excel":"CSV";
       const original=button.textContent;
       button.disabled=true;
       button.textContent="Preparing "+format+"…";
       if(status)status.textContent="Preparing your "+format+" merit list…";
       try{
         const {headers,rows}=buildMeritExportRows();
-        if(!rows.length)throw new Error("There are no Form 4 results for the selected term and academic year.");
+        if(!rows.length)throw new Error("No Form 4 results exist for the selected term and academic year.");
         let blob,fileName;
         if(format==="CSV"){
           const csv=[headers,...rows].map(row=>row.map(csvQuote).join(",")).join("\r\n");
@@ -1736,15 +1731,43 @@ function renderResultsPage() {
           blob=new Blob(["\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"});
           fileName=meritFileLabel()+".xls";
         }
-        await publishMeritDownload(blob,fileName,format);
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement("a");
+        link.href=url;
+        link.download=fileName;
+        link.className="merit-download-fallback";
+        link.textContent="Tap here to save "+format;
+        link.setAttribute("aria-label","Tap here to save merit list "+format);
+        link.style.display="inline-block";
+        if(status){
+          status.replaceChildren(document.createTextNode("Your file is ready. If it does not save automatically, "));
+          status.appendChild(link);
+          status.scrollIntoView({behavior:"smooth",block:"nearest"});
+        }
+        // Trigger while still inside the original user click gesture.
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+        if(status)status.insertAdjacentText("beforeend"," Check your Downloads folder.");
       }catch(error){
         console.error("Merit list export failed:",error);
-        if(status)status.textContent="Download failed: "+(error?.message||"Please try again or use Print / Save PDF.");
-        else alert("Download failed: "+(error?.message||"Please try again."));
+        if(status)status.textContent="Could not create the merit list: "+(error?.message||"Unknown error. Please try again.");
+        else alert("Could not create the merit list: "+(error?.message||"Please try again."));
       }finally{
         button.disabled=false;
         button.textContent=original;
       }
+    };
+    const csvDownloadButton=meritHost.querySelector("#downloadMeritCsv");
+    const excelDownloadButton=meritHost.querySelector("#downloadMeritExcel");
+    csvDownloadButton?.addEventListener("click",event=>{
+      event.preventDefault();
+      handleMeritExport("CSV",csvDownloadButton);
+    });
+    excelDownloadButton?.addEventListener("click",event=>{
+      event.preventDefault();
+      handleMeritExport("Excel",excelDownloadButton);
     });
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
     window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
