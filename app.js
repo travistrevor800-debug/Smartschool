@@ -1711,19 +1711,43 @@ function renderResultsPage() {
       const label=isAllForm4(meritValue("meritClass"))?"All-Form-4":"Form-4";
       return "Merit-List-"+label+"-"+String(term).replace(/[^a-z0-9_-]/gi,"-")+"-"+String(year).replace(/[^a-z0-9_-]/gi,"-");
     };
-    document.getElementById("downloadMeritCsv")?.addEventListener("click",()=>{
-      const {headers,rows}=buildMeritExportRows();
-      if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
-      const csv=[headers,...rows].map(row=>row.map(csvQuote).join(",")).join("\r\n");
-      publishMeritDownload(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"}),meritFileLabel()+".csv","CSV");
+    meritHost.addEventListener("click",async event=>{
+      const button=event.target instanceof Element?event.target.closest("#downloadMeritCsv,#downloadMeritExcel"):null;
+      if(!button||!meritHost.contains(button))return;
+      event.preventDefault();
+      event.stopPropagation();
+      const status=meritHost.querySelector("#meritDownloadStatus");
+      const format=button.id==="downloadMeritExcel"?"Excel":"CSV";
+      const original=button.textContent;
+      button.disabled=true;
+      button.textContent="Preparing "+format+"…";
+      if(status)status.textContent="Preparing your "+format+" merit list…";
+      try{
+        const {headers,rows}=buildMeritExportRows();
+        if(!rows.length)throw new Error("There are no Form 4 results for the selected term and academic year.");
+        let blob,fileName;
+        if(format==="CSV"){
+          const csv=[headers,...rows].map(row=>row.map(csvQuote).join(",")).join("\r\n");
+          blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+          fileName=meritFileLabel()+".csv";
+        }else{
+          const cell=value=>"<td>"+escapeHTML(String(value??""))+"</td>";
+          const table='<html><head><meta charset="utf-8"><title>Form Four Merit List</title></head><body><h2>Kirimunge Senior School — Form Four Merit List</h2><table border="1"><thead><tr>'+headers.map(x=>"<th>"+escapeHTML(x)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(cell).join("")+"</tr>").join("")+"</tbody></table></body></html>";
+          blob=new Blob(["\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"});
+          fileName=meritFileLabel()+".xls";
+        }
+        await publishMeritDownload(blob,fileName,format);
+      }catch(error){
+        console.error("Merit list export failed:",error);
+        if(status)status.textContent="Download failed: "+(error?.message||"Please try again or use Print / Save PDF.");
+        else alert("Download failed: "+(error?.message||"Please try again."));
+      }finally{
+        button.disabled=false;
+        button.textContent=original;
+      }
     });
-    document.getElementById("downloadMeritExcel")?.addEventListener("click",()=>{
-      const {headers,rows}=buildMeritExportRows();
-      if(!rows.length){alert("There are no Form 4 results to download for this selection.");return;}
-      const cell=value=>"<td>"+escapeHTML(String(value??""))+"</td>";
-      const table="<html><head><meta charset=\"utf-8\"><title>Form Four Merit List</title></head><body><h2>Kirimunge Senior School — Form Four Merit List</h2><table border=\"1\"><thead><tr>"+headers.map(x=>"<th>"+escapeHTML(x)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(cell).join("")+"</tr>").join("")+"</tbody></table></body></html>";
-      publishMeritDownload(new Blob(["\uFEFF"+table],{type:"application/vnd.ms-excel;charset=utf-8;"}),meritFileLabel()+".xls","Excel");
-    });
+    document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
+    window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
     ["meritClass","meritTerm","meritYear"].forEach(id=>document.getElementById(id)?.addEventListener("change",drawMeritList));
     document.getElementById("printMeritList")?.addEventListener("click",()=>{document.body.classList.add("print-merit-list");window.print();});
     window.addEventListener("afterprint",()=>document.body.classList.remove("print-merit-list"));
