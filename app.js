@@ -1941,7 +1941,32 @@ function renderResultsPage() {
         pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",x,y,width,height,undefined,"FAST");
         const safeName=String(card.querySelector(".report-student-details h3")?.textContent||"Student").trim().replace(/[^a-z0-9_-]+/gi,"-");
         const term=String(card.querySelector(".report-school-header strong")?.textContent||"Results").trim().replace(/[^a-z0-9_-]+/gi,"-");
-        pdf.save("Kirimunge-Results-"+safeName+"-"+term+".pdf");
+        const fileName="Kirimunge-Results-"+safeName+"-"+term+".pdf";
+        const pdfBlob=pdf.output("blob");
+        const pdfUrl=URL.createObjectURL(pdfBlob);
+        const actions=document.querySelector(".report-download-actions");
+        let downloadLink=actions?.querySelector("#studentPdfReadyLink");
+        if(!downloadLink&&actions){
+          downloadLink=document.createElement("a");
+          downloadLink.id="studentPdfReadyLink";
+          downloadLink.className="primary-button";
+          downloadLink.style.cssText="display:inline-flex;align-items:center;justify-content:center;margin:8px 0;text-decoration:none;";
+          downloadLink.textContent="Tap here to save your PDF";
+          downloadLink.setAttribute("aria-label","Tap here to save your student results PDF");
+          actions.appendChild(downloadLink);
+        }
+        if(downloadLink){downloadLink.href=pdfUrl;downloadLink.download=fileName;}
+        const saveLink=document.createElement("a");
+        saveLink.href=pdfUrl;saveLink.download=fileName;saveLink.style.position="fixed";saveLink.style.left="-10000px";
+        document.body.appendChild(saveLink);
+        saveLink.click();
+        saveLink.remove();
+        if(actions){
+          let note=actions.querySelector("#studentPdfDownloadNote");
+          if(!note){note=document.createElement("p");note.id="studentPdfDownloadNote";note.setAttribute("role","status");actions.appendChild(note);}
+          note.textContent="Your results PDF is ready. If it did not download automatically, tap the 'Tap here to save your PDF' link.";
+        }
+        window.setTimeout(()=>URL.revokeObjectURL(pdfUrl),10*60*1000);
       }catch(error){
         console.error("Student PDF download failed:",error);
         alert("Could not download your results PDF. Please refresh and try again. "+(error?.message||""));
