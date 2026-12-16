@@ -853,3 +853,8 @@ tbody tr:hover { background: #f8f9fc; }
 .results-merit-actions{display:flex;flex-wrap:wrap;gap:8px}
 #meritDownloadStatus{margin:10px 0;padding:8px 0;overflow-wrap:anywhere}
 .merit-download-fallback{display:inline-block;margin-left:4px;padding:8px 12px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;font-weight:700;text-decoration:underline}
+
+/* Make merit export controls reliably tappable on touch screens */
+.results-merit-actions button{position:relative;z-index:2;pointer-events:auto;touch-action:manipulation;cursor:pointer}
+.results-merit-actions button:disabled{opacity:.65;cursor:wait}
+#meritDownloadStatus{min-height:1.5em;overflow-wrap:anywhere}
