@@ -6,11 +6,15 @@
     <section id="schoolAssistantPanel" class="school-assistant-panel hidden" aria-label="School assistant chat">
       <header class="school-assistant-head">
         <div><strong>School Assistant</strong><small id="schoolAssistantRole">Ready to help</small></div>
-        <button id="schoolAssistantClose" type="button" aria-label="Close assistant">×</button>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="schoolAssistantAccounts" type="button" class="assistant-secondary hidden" style="font-size:12px;padding:6px 9px;border-radius:7px">Accounts</button>
+          <button id="schoolAssistantClose" type="button" aria-label="Close assistant">×</button>
+        </div>
       </header>
       <div id="schoolAssistantMessages" class="school-assistant-messages" aria-live="polite">
         <div class="assistant-message assistant-reply">Hello! Ask me about the school information available to your account. I can also help draft messages and explain records.</div>
       </div>
+      <section id="schoolAssistantAccountTools" class="school-assistant-draft hidden" aria-label="Student and parent account setup"></section>
       <div id="schoolAssistantDraft" class="school-assistant-draft hidden"></div>
       <form id="schoolAssistantForm" class="school-assistant-form">
         <label class="school-assistant-attach">＋ Attach
@@ -36,6 +40,8 @@
   const send = root.querySelector("#schoolAssistantSend");
   const messages = root.querySelector("#schoolAssistantMessages");
   const draft = root.querySelector("#schoolAssistantDraft");
+  const accountButton = root.querySelector("#schoolAssistantAccounts");
+  const accountTools = root.querySelector("#schoolAssistantAccountTools");
   let selectedFile = null;
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -51,6 +57,114 @@
     bubble.classList.remove("hidden");
     root.classList.add("assistant-visible");
     root.querySelector("#schoolAssistantRole").textContent = roleLabel(currentUser.role) + " access";
+    accountButton.classList.toggle("hidden", currentUser.role !== "admin");
+  }
+
+  async function openAccountTools() {
+    if (!currentUser || currentUser.role !== "admin") return;
+    accountTools.classList.remove("hidden");
+    accountTools.innerHTML = "<p>Loading student and parent accounts…</p>";
+    const [studentResult, parentResult] = await Promise.all([
+      sb.from("students").select("id, admission_no, full_name, profile_id").order("full_name"),
+      sb.from("profiles").select("id, full_name").eq("role", "parent").order("full_name")
+    ]);
+    if (studentResult.error) {
+      accountTools.innerHTML = "<p>Could not load the student register: " + esc(studentResult.error.message) + "</p>";
+      return;
+    }
+    const availableStudents = studentResult.data || [];
+    const parents = parentResult.error ? [] : (parentResult.data || []);
+    if (!availableStudents.length) {
+      accountTools.innerHTML = "<p>No student records are available.</p>";
+      return;
+    }
+    accountTools.innerHTML = `
+      <div class="assistant-draft-heading"><strong>Create student login and link a parent</strong><small>Choose a student, then select an existing parent account or create a new one.</small></div>
+      <label>Student
+        <select id="assistantAccountStudent" style="width:100%;margin:6px 0 12px">
+          ${availableStudents.map(s => `<option value="${esc(s.id)}">${esc(s.full_name)} · ${esc(s.admission_no)}${s.profile_id ? " · login exists" : ""}</option>`).join("")}
+        </select>
+      </label>
+      <label>Parent account
+        <select id="assistantAccountParent" style="width:100%;margin:6px 0 12px">
+          <option value="">Create a new parent account</option>
+          ${parents.map(p => `<option value="${esc(p.id)}">${esc(p.full_name || "Parent account")}</option>`).join("")}
+        </select>
+      </label>
+      <label id="assistantNewParentWrap">New parent/guardian full name
+        <input id="assistantNewParentName" type="text" maxlength="120" placeholder="Enter parent or guardian name" style="width:100%;margin:6px 0 12px">
+      </label>
+      ${parentResult.error ? '<p class="assistant-warning">Existing parent accounts could not be listed. You can still create a new parent account.</p>' : ""}
+      <div class="assistant-draft-actions">
+        <button type="button" id="assistantCloseAccounts" class="assistant-secondary">Close</button>
+        <button type="button" id="assistantCreateAccounts">Create and link</button>
+      </div>
+      <p class="assistant-warning">This creates real login accounts. Initial passwords will be shown once after creation; share them privately.</p>`;
+    const parentSelect = accountTools.querySelector("#assistantAccountParent");
+    const parentWrap = accountTools.querySelector("#assistantNewParentWrap");
+    parentSelect.addEventListener("change", () => parentWrap.classList.toggle("hidden", !!parentSelect.value));
+    accountTools.querySelector("#assistantCloseAccounts").addEventListener("click", () => accountTools.classList.add("hidden"));
+    accountTools.querySelector("#assistantCreateAccounts").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const studentId = accountTools.querySelector("#assistantAccountStudent").value;
+      const student = availableStudents.find(s => s.id === studentId);
+      const parentId = parentSelect.value;
+      const parentName = accountTools.querySelector("#assistantNewParentName").value.trim();
+      if (!parentId && !parentName) {
+        addMessage("Enter the parent or guardian's full name, or choose an existing parent account.", "assistant");
+        return;
+      }
+      if (!student) return;
+      if (!confirm("Create the student login and link " + student.full_name + " to the selected parent? This will write to Supabase Auth and the school database.")) return;
+      button.disabled = true;
+      button.textContent = "Creating…";
+      let studentAccount = null;
+      let studentAlreadyExists = false;
+      try {
+        const invokeAccount = async payload => {
+          const { data, error } = await sb.functions.invoke("create-user", { body: payload });
+          if (error) {
+            let reason = error.message || "Account action failed.";
+            try {
+              const detail = await error.context.json();
+              if (detail?.error) reason = detail.error;
+            } catch (_) {}
+            throw new Error(reason);
+          }
+          if (data?.error) throw new Error(data.error);
+          return data || {};
+        };
+        try {
+          studentAccount = await invokeAccount({ role: "student", student_id: studentId });
+        } catch (error) {
+          if (/already has a login account/i.test(error.message)) studentAlreadyExists = true;
+          else throw error;
+        }
+        const parentBody = parentId
+          ? { role: "parent", student_id: studentId, parent_profile_id: parentId }
+          : { role: "parent", student_id: studentId, full_name: parentName };
+        let parentAccount;
+        try {
+          parentAccount = await invokeAccount(parentBody);
+        } catch (error) {
+          throw new Error((studentAccount ? "Student login created, but parent linking failed: " : "") + error.message);
+        }
+        const loginLines = [
+          "Account setup completed for " + student.full_name + " (" + student.admission_no + ").",
+          studentAlreadyExists ? "Student login: already existed; it was not duplicated." : "Student login ID: " + student.admission_no,
+          studentAccount?.initial_password ? "Student temporary password: " + studentAccount.initial_password : "",
+          parentAccount.existing ? "Parent link: connected to existing account " + (parentAccount.parent_name || "") + "." : "Parent login ID: " + student.admission_no,
+          parentAccount.initial_password ? "Parent temporary password: " + parentAccount.initial_password : "",
+          "Both new accounts require a password change at first sign-in."
+        ].filter(Boolean).join("\n");
+        addMessage(loginLines, "assistant");
+        accountTools.classList.add("hidden");
+      } catch (error) {
+        addMessage(error.message || String(error), "assistant");
+        button.disabled = false;
+        button.textContent = "Retry / link parent";
+      }
+    });
   }
   function closePanel() {
     root.classList.remove("assistant-visible");
@@ -151,6 +265,7 @@
 
   bubble.addEventListener("click", toggle);
   close.addEventListener("click", closePanel);
+  accountButton.addEventListener("click", openAccountTools);
   fileInput.addEventListener("change", () => {
     selectedFile = fileInput.files?.[0] || null;
     fileName.textContent = selectedFile ? selectedFile.name : "No file attached";
