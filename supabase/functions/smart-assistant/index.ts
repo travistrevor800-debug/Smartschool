@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
       if (asksForStudentLogins) {
         const { data: pending, error: pendingError } = await client.from("students")
           .select("id, admission_no, full_name").is("profile_id", null)
-          .order("admission_no", { ascending: true }).limit(100);
+          .order("admission_no", { ascending: true }).limit(1000);
         if (pendingError) throw pendingError;
         if (!pending?.length) return reply({ kind: "reply", reply: "All registered students already have linked login accounts. No duplicate accounts were created." });
         return reply({ kind: "preview", action: { operation: "create_student_logins", students: pending }, count: pending.length });
@@ -329,9 +329,15 @@ Maximum 100 rows. Preserve admission numbers exactly. Only use class names from:
           .select("id, admission_no, full_name, profile_id").in("id", ids).is("profile_id", null);
         if (eligibleError) throw eligibleError;
         const credentials: any[] = [], failures: any[] = [];
-        for (const student of eligible || []) {
-          try { credentials.push(await createStudentLogin(adminClient, student)); }
-          catch (error) { failures.push({ admission_no: student.admission_no, full_name: student.full_name, error: String(error) }); }
+        // Limit concurrency to protect Auth and keep each request within Edge Function limits.
+        for (let offset = 0; offset < (eligible || []).length; offset += 10) {
+          const batch = (eligible || []).slice(offset, offset + 10);
+          const outcomes = await Promise.allSettled(batch.map((student: any) => createStudentLogin(adminClient, student)));
+          outcomes.forEach((outcome: any, index: number) => {
+            const student = batch[index];
+            if (outcome.status === "fulfilled") credentials.push(outcome.value);
+            else failures.push({ admission_no: student.admission_no, full_name: student.full_name, error: String(outcome.reason) });
+          });
         }
         return reply({ success: true, operation, logins_created: credentials.length,
           already_linked_or_changed: ids.length - (eligible || []).length, login_failures: failures, credentials });
