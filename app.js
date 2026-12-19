@@ -1044,6 +1044,17 @@ function renderStudentsPage() {
   if (!hasPermission("students")) { showAccessDenied(); return; }
   contentPage.innerHTML = `
     <div class="page-header"><div><h2>Students</h2><p>Search by admission number or student name, then open the student's complete document file.</p></div></div>
+    ${currentUser?.role === "admin" ? `
+    <div class="panel" style="margin-bottom:16px">
+      <h3>Register a student</h3>
+      <form id="quickStudentRegisterForm" class="entry-form">
+        <label>Student full name<input name="full_name" type="text" maxlength="120" required></label>
+        <label>Admission number<input name="admission_no" type="text" maxlength="40" required></label>
+        <label>Class<select name="class_name"><option value="">Select class</option>${classes.map(name=>'<option value="'+escapeHTML(name)+'">'+escapeHTML(name)+'</option>').join("")}</select></label>
+        <button type="submit" class="primary-button">Register student and create login</button>
+      </form>
+      <p class="muted">A student login is created automatically. Login ID: admission number. Temporary password: admission number + first two letters of first name.</p>
+    </div>` : ""}
     <div class="panel">
       <label class="student-search-label" for="studentListSearch">Search students</label>
       <input id="studentListSearch" class="student-list-search" type="search" placeholder="Enter student name or admission number..." autocomplete="off">
