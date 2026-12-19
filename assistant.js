@@ -20,7 +20,7 @@
         <label class="school-assistant-attach">＋ Attach
           <input id="schoolAssistantFile" type="file" accept=".pdf,image/jpeg,image/png,image/webp">
         </label>
-        <textarea id="schoolAssistantInput" rows="2" maxlength="6000" placeholder="Ask a question..." aria-label="Message"></textarea>
+        <textarea id="schoolAssistantInput" rows="2" maxlength="30000" placeholder="Ask a question or paste a batch of student records..." aria-label="Message"></textarea>
         <div class="school-assistant-actions">
           <span id="schoolAssistantFileName">No file attached</span>
           <button id="schoolAssistantSend" type="submit">Send</button>
@@ -339,7 +339,7 @@
     send.textContent = "Working…";
     try {
       const attachment = file ? await encodeFile(file) : undefined;
-      const bulkIntent = !file && /\\b(register|add|create|update|change|record|enter|mark|assign|move|transfer)\\b/i.test(message) && /\\b(students?|marks?|results?|scores?|attendance|class|admission)\\b/i.test(message);
+      const bulkIntent = !file && /\\b(register|add|create|update|change|record|enter|mark|set|assign|move|transfer)\\b/i.test(message) && /\\b(students?|marks?|results?|scores?|attendance|class|admission)\\b/i.test(message);
       const result = await invoke({
         task: file ? "extract_students" : bulkIntent ? "plan_bulk_action" : "chat",
         message: message || "Read this student register and extract the student details.",
