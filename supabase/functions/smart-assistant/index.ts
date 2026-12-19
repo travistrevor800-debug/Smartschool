@@ -219,9 +219,9 @@ Deno.serve(async (req: Request) => {
       if (profile.role !== "admin") return reply({ error: "Bulk student record changes currently require an administrator account." }, 403);
       const message = String(body.message || "").trim().slice(0, 30000);
       if (!message) return reply({ error: "Describe the bulk change and include the student list or admission numbers." }, 400);
-      const asksForStudentLogins = /\\b(create|make|generate|set up|enable)\\b/i.test(message)
-        && /\\b(login|logins|accounts|account)\\b/i.test(message)
-        && /\\b(student|students|learner|learners)\\b/i.test(message);
+      const asksForStudentLogins = /\b(create|make|generate|set up|enable)\b/i.test(message)
+        && /\b(login|logins|accounts|account)\b/i.test(message)
+        && /\b(student|students|learner|learners)\b/i.test(message);
       if (asksForStudentLogins) {
         const { data: pending, error: pendingError } = await client.from("students")
           .select("id, admission_no, full_name").is("profile_id", null)
