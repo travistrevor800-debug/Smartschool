@@ -1077,7 +1077,7 @@ function renderStudentsPage() {
       if(data?.error)throw new Error(data.error);
       const credentials=data.credentials?.[0];
       if(!credentials)throw new Error("Student record was registered, but the login was not created. Contact the administrator before issuing credentials.");
-      alert("Student registered and login created.\\nLogin ID: "+credentials.login+"\\nTemporary password: "+credentials.initial_password+"\\nShare these details privately. The student must change the password at first login.");
+      alert("Student registered and login created.\\nLogin ID: "+credentials.login+"\nTemporary password: "+credentials.initial_password+"\nShare these details privately. The student must change the password at first login.");
       registerForm.reset();
       await loadSchoolData(currentUser.role);
       showPage("students");
