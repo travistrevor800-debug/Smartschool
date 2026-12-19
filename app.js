@@ -2133,6 +2133,7 @@ function closeExamWorkspace(message){
  const wasFullscreen=!!document.fullscreenElement;
  stopExamGuards(); activeExamAttempt=null; examSubmitting=false;
  document.getElementById("secureExamOverlay")?.remove();
+ if(window.SmartschoolExamProctor?.stopStudent)void window.SmartschoolExamProctor.stopStudent();
  if(wasFullscreen&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});
  window.SmartschoolAssistant?.show();
  if(message)alert(message);
@@ -2200,7 +2201,7 @@ async function openSecureExam(assessment,existingAttempt){
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
  overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
  document.body.appendChild(overlay);
- if(window.SmartschoolExamProctor?.attachStudent)window.SmartschoolExamProctor.attachStudent(assessment,overlay);
+ if(window.SmartschoolExamProctor?.attachStudent)window.SmartschoolExamProctor.attachStudent(assessment,activeExamAttempt?.id,overlay);
  const questionHost=overlay.querySelector("#secureExamQuestions");
  questionHost.innerHTML=loaded.data.map((q,index)=>{
   const options=Array.isArray(q.options)?q.options:[];
