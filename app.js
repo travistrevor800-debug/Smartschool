@@ -2149,7 +2149,7 @@ async function submitActiveExam(reason){
   if(!examSubmitRetryTimer)examSubmitRetryTimer=setTimeout(()=>{examSubmitRetryTimer=null;void submitActiveExam(reason||"manual");},3000);
   return;
  }
- closeExamWorkspace(reason==="manual"?"Your examination has been submitted.":reason==="time_expired"?"Time is up. Your examination was submitted automatically.":"Leaving the examination tab or page submitted your answers automatically.");
+ closeExamWorkspace(reason==="manual"?"Your examination has been submitted.":reason==="time_expired"?"Time is up. Your examination was submitted automatically.":reason==="fullscreen_exit"?"Exiting full-screen mode submitted your examination automatically.":"Leaving the examination tab or page submitted your answers automatically.");
  if(document.querySelector(".nav-item.active")?.dataset.page==="examinations")void renderExaminationsPage();
 }
 async function saveExamAnswers(){
@@ -2180,7 +2180,7 @@ async function openSecureExam(assessment,existingAttempt){
  if(!loaded.data?.length){await submitActiveExam("time_expired");return;}
  window.SmartschoolAssistant?.hide();
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
- overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, or navigating away submits the examination immediately. The school assistant is disabled during this attempt.</p><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
+ overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
  document.body.appendChild(overlay);
  const questionHost=overlay.querySelector("#secureExamQuestions");
  questionHost.innerHTML=loaded.data.map((q,index)=>{
