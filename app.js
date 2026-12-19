@@ -693,7 +693,7 @@ function showFirstLoginPasswordChange(loginIdentity, chosenRole) {
   form.className = "entry-form";
   form.innerHTML = `
     <h2>Secure your account</h2>
-    <p>Your child's admission number was used as your temporary password. Create a new password before entering Smartschool.</p>
+    <p>${chosenRole === "student" ? "Your temporary password is your admission number followed by the first two letters of your first name." : "The school issued a temporary password for this parent account."} Create a new password before entering Smartschool.</p>
     <label for="firstNewPassword">New password (at least 10 characters)</label>
     <input id="firstNewPassword" name="new_password" type="password" minlength="10" autocomplete="new-password" required>
     <label for="firstConfirmPassword">Confirm new password</label>
