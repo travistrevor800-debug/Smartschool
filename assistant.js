@@ -254,7 +254,7 @@
           summary=result.inserted+" student(s) registered. "+result.logins_created+" student login(s) created.";
           if(result.login_failures?.length)summary+=" Login setup failed for: "+result.login_failures.map(x=>x.admission_no).join(", ")+".";
           if(result.credentials?.length){
-            summary+="\\n\\nSTUDENT LOGIN DETAILS (share privately):\\n"+result.credentials.map(x=>x.full_name+" | Login: "+x.login+" | Temporary password: "+x.initial_password).join("\\n");
+            summary+="\n\nSTUDENT LOGIN DETAILS (share privately):\\n"+result.credentials.map(x=>x.full_name+" | Login: "+x.login+" | Temporary password: "+x.initial_password).join("\n");
           }
         }else if(action.operation==="record_results")summary=result.updated+" result row(s) saved or updated.";
         else if(action.operation==="record_attendance")summary=result.updated+" attendance record(s) saved or updated.";
@@ -304,7 +304,7 @@
         const result = await invoke({ task:"register_students", students });
         let summary = result.inserted + " student record(s) registered. " + (result.logins_created || 0) + " student login(s) created automatically.";
         if (result.login_failures?.length) summary += " Login creation failed for: " + result.login_failures.map(x=>x.admission_no).join(", ") + ".";
-        if (result.credentials?.length) summary += "\\n\\nSTUDENT LOGIN DETAILS (share privately):\\n" + result.credentials.map(x=>x.full_name + " | Login: " + x.login + " | Temporary password: " + x.initial_password).join("\\n");
+        if (result.credentials?.length) summary += "\n\nSTUDENT LOGIN DETAILS (share privately):\\n" + result.credentials.map(x=>x.full_name + " | Login: " + x.login + " | Temporary password: " + x.initial_password).join("\n");
         addMessage(summary, "assistant");
         draft.classList.add("hidden");
         draft.innerHTML = "";
@@ -339,7 +339,7 @@
     send.textContent = "Working…";
     try {
       const attachment = file ? await encodeFile(file) : undefined;
-      const bulkIntent = !file && /\\b(register|add|create|update|change|record|enter|mark|set|assign|move|transfer)\\b/i.test(message) && /\\b(students?|marks?|results?|scores?|attendance|class|admission)\\b/i.test(message);
+      const bulkIntent = !file && /\b(register|add|create|update|change|record|enter|mark|set|assign|move|transfer)\b/i.test(message) && /\b(students?|marks?|results?|scores?|attendance|class|admission)\b/i.test(message);
       const result = await invoke({
         task: file ? "extract_students" : bulkIntent ? "plan_bulk_action" : "chat",
         message: message || "Read this student register and extract the student details.",
