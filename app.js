@@ -1064,6 +1064,26 @@ function renderStudentsPage() {
   };
   search.addEventListener("input",draw);
   draw();
+  const registerForm=document.getElementById("quickStudentRegisterForm");
+  registerForm?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(currentUser?.role!=="admin"){alert("Administrator access only.");return;}
+    const button=registerForm.querySelector("button[type=submit]");
+    const payload=Object.fromEntries(new FormData(registerForm).entries());
+    button.disabled=true;button.textContent="Registering…";
+    try{
+      const {data,error}=await sb.functions.invoke("smart-assistant",{body:{task:"register_students",students:[{full_name:String(payload.full_name).trim(),admission_no:String(payload.admission_no).trim(),class_name:String(payload.class_name||"").trim()}]}});
+      if(error){let message=error.message||"Registration failed.";try{const detail=await error.context.json();if(detail?.error)message=detail.error;}catch(_){}throw new Error(message);}
+      if(data?.error)throw new Error(data.error);
+      const credentials=data.credentials?.[0];
+      if(!credentials)throw new Error("Student record was registered, but the login was not created. Contact the administrator before issuing credentials.");
+      alert("Student registered and login created.\\nLogin ID: "+credentials.login+"\\nTemporary password: "+credentials.initial_password+"\\nShare these details privately. The student must change the password at first login.");
+      registerForm.reset();
+      await loadSchoolData(currentUser.role);
+      showPage("students");
+    }catch(err){alert("Student registration: "+(err.message||err));}
+    finally{button.disabled=false;button.textContent="Register student and create login";}
+  });
 }
 
 async function openStudentDocuments(studentId) {
