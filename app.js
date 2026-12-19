@@ -2200,6 +2200,7 @@ async function openSecureExam(assessment,existingAttempt){
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
  overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
  document.body.appendChild(overlay);
+ if(window.SmartschoolExamProctor?.attachStudent)window.SmartschoolExamProctor.attachStudent(assessment,overlay);
  const questionHost=overlay.querySelector("#secureExamQuestions");
  questionHost.innerHTML=loaded.data.map((q,index)=>{
   const options=Array.isArray(q.options)?q.options:[];
@@ -2253,7 +2254,7 @@ async function renderExaminationsPage(){
  contentPage.innerHTML='<div class="page-header"><div><h2>Examinations & Tests</h2><p>Timed assessments with automatic saving and submission.</p></div></div><div id="examWorkspace"><div class="panel">Loading examinations…</div></div>';
  const host=document.getElementById("examWorkspace");
  try{
-  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
+  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,class_id,subject_id,proctor_room_name,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
   if(result.error)throw result.error;
   const rows=(result.data||[]).filter(r=>currentUser.role==="admin" || (currentUser.role==="class_teacher" ? assignedClassIds().has(r.class_id) : currentUser.role==="teacher" ? teacherCanAccessPair(r.class_id,r.subject_id) : true));let attempts=[];
   if(!isStaff&&rows.length){
@@ -2264,6 +2265,7 @@ async function renderExaminationsPage(){
    const attempt=attempts.find(a=>a.assessment_id===row.id),now=Date.now(),start=new Date(row.starts_at).getTime(),end=start+Number(row.duration_minutes)*60000;
    const state=attempt?.submitted_at?"Submitted":attempt?"In progress":now<start?"Scheduled":now>end?"Closed":"Available";
    return '<article class="learning-card"><span class="learning-tag">'+escapeHTML(row.subjects?.name||"Subject")+'</span><h3>'+escapeHTML(row.title)+'</h3><p><b>Class:</b> '+escapeHTML(row.classes?.name||"Class")+'</p><p><b>Starts:</b> '+escapeHTML(examTimeLabel(row.starts_at))+'</p><p><b>Duration:</b> '+escapeHTML(row.duration_minutes)+' minutes</p><span class="status-pill '+(["Available","In progress"].includes(state)?"status-live":"status-draft")+'">'+state+'</span>'+
+    (isStaff?'<button type="button" class="primary-button" data-exam-proctor="'+row.id+'">Open live exam supervision</button>':"")+
     (!isStaff&&row.is_published&&!attempt&&state==="Available"?'<button type="button" class="primary-button" data-begin-exam="'+row.id+'">Start examination</button>':"")+
     (!isStaff&&attempt&&!attempt.submitted_at?'<button type="button" class="primary-button" data-resume-exam="'+row.id+'">Resume examination</button>':"")+
     (attempt?.submitted_at?'<p><b>Score:</b> '+escapeHTML(attempt.score??"Pending")+(attempt.auto_submitted?" · Automatically submitted":"")+'</p>':"")+'</article>';
