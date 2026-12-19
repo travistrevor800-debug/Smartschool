@@ -251,7 +251,23 @@
       if(!confirm("Save these "+count+" student record change(s) to Smartschool?"))return;
       button.disabled=true;button.textContent="Saving…";
       try{
-        const result=await invoke({task:"execute_bulk_action",action});
+        let result;
+        if(action.operation==="create_student_logins"){
+          const aggregate={logins_created:0,already_linked_or_changed:0,login_failures:[],credentials:[]};
+          const total=action.students.length;
+          for(let offset=0;offset<total;offset+=100){
+            const batch=action.students.slice(offset,offset+100);
+            button.textContent="Creating "+Math.min(offset+batch.length,total)+" / "+total+"…";
+            const part=await invoke({task:"execute_bulk_action",action:{...action,students:batch}});
+            aggregate.logins_created+=Number(part.logins_created||0);
+            aggregate.already_linked_or_changed+=Number(part.already_linked_or_changed||0);
+            aggregate.login_failures.push(...(part.login_failures||[]));
+            aggregate.credentials.push(...(part.credentials||[]));
+          }
+          result=aggregate;
+        }else{
+          result=await invoke({task:"execute_bulk_action",action});
+        }
         let summary="";
         if(action.operation==="register_students"){
           summary=result.inserted+" student(s) registered. "+result.logins_created+" student login(s) created.";
