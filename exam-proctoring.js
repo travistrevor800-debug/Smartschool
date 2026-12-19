@@ -76,7 +76,7 @@
     stopStudentMeeting();
     studentAttemptId = null;
     studentConsent = false;
-    if (attemptId && hadConsent) await setConsent(attemptId, false);
+    if (attemptId) await setConsent(attemptId, false);
   }
 
   function attachStudent(assessment, attemptId, examOverlay) {
@@ -89,11 +89,12 @@
     panel.innerHTML = `
       <div class="exam-proctor-student-copy">
         <strong>Live examination supervision</strong>
-        <span>Your camera and microphone are currently OFF. If you choose to enable them, your assigned supervisor can see and hear you during this examination.</span>
+        <span>Your camera and microphone are currently OFF. If you choose to enable them, your assigned supervisor can see and hear you during this examination. You may stop sharing at any time. This pilot currently uses public Jitsi rooms.</span>
       </div>
       <div class="exam-proctor-student-actions">
         <button type="button" class="primary-button" data-proctor-enable>Enable camera &amp; microphone</button>
         <button type="button" class="text-button" data-proctor-decline>Continue without media</button>
+        <button type="button" class="text-button" data-proctor-stop hidden>Stop sharing</button>
       </div>
       <p class="exam-proctor-student-status" aria-live="polite">No camera or microphone is being shared.</p>
       <div class="exam-proctor-student-video" hidden></div>`;
@@ -103,12 +104,15 @@
 
     const enable = panel.querySelector("[data-proctor-enable]");
     const decline = panel.querySelector("[data-proctor-decline]");
+    const stop = panel.querySelector("[data-proctor-stop]");
     const status = panel.querySelector(".exam-proctor-student-status");
     const video = panel.querySelector(".exam-proctor-student-video");
 
     decline.addEventListener("click", async () => {
       await stopStudent();
+      await setConsent(attemptId, false);
       status.textContent = "Camera and microphone remain off. Your examination can continue.";
+      stop.hidden = true;
       enable.disabled = true;
       decline.disabled = true;
     });
@@ -125,8 +129,11 @@
         studentConsent = true;
         studentAttemptId = attemptId;
         await setConsent(attemptId, true);
-        status.textContent = "Camera and microphone session started. Use the meeting controls to mute or turn off your camera at any time.";
-        studentApi.addEventListener("readyToClose", () => { void stopStudent(); });
+        status.textContent = "Camera and microphone session started. Use the meeting controls to mute or turn off your camera at any time, or stop sharing below.";
+        stop.hidden = false;
+        studentApi.addEventListener("cameraError", () => { status.textContent = "Camera access is unavailable. Check browser permission settings; the teacher may not see your video."; });
+        studentApi.addEventListener("micError", () => { status.textContent = "Microphone access is unavailable. Check browser permission settings; the teacher may not hear you."; });
+        studentApi.addEventListener("readyToClose", () => { void stopStudent(); status.textContent = "Camera and microphone session ended."; stop.hidden = true; });
       } catch (error) {
         stopStudentMeeting();
         studentConsent = false;
@@ -135,6 +142,13 @@
         enable.disabled = false;
         decline.disabled = false;
       }
+    });
+    stop.addEventListener("click", async () => {
+      await stopStudent();
+      status.textContent = "You stopped sharing your camera and microphone. Your examination can continue.";
+      stop.hidden = true;
+      enable.disabled = true;
+      decline.disabled = true;
     });
   }
 
