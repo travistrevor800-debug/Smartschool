@@ -173,6 +173,8 @@
   }
   function hide() {
     closePanel();
+    accountTools.classList.add("hidden");
+    accountTools.innerHTML = "";
     bubble.classList.add("hidden");
   }
   function toggle() {
