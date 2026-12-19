@@ -73,6 +73,7 @@
       disposeStudentApi();
       await originalOpenTimedLesson(lesson);
       const overlay = document.getElementById("lessonSessionOverlay");
+      if (overlay) overlay.classList.add("smartschool-live-overlay");
       const panel = overlay?.querySelector(".lesson-session-panel");
       if (!panel) return;
       const oldVideo = panel.querySelector(".lesson-session-video");
@@ -242,6 +243,17 @@
   style.textContent = `
     .smartschool-jitsi-frame{width:100%;height:min(62vh,620px);min-height:340px;background:#101828;border-radius:12px;overflow:hidden;margin:14px 0}
     .smartschool-jitsi-frame iframe{border:0!important}
+    /* Make the lesson video classroom occupy the entire Smartschool viewport. */
+    .smartschool-live-overlay{padding:0!important;place-items:stretch!important;background:#050b16!important}
+    .smartschool-live-overlay .smartschool-live-panel{width:100vw!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;min-height:100dvh!important;border-radius:0!important;padding:12px!important;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+    .smartschool-live-overlay .smartschool-jitsi-frame{width:100%;height:auto;min-height:0;flex:1 1 auto;margin:8px 0;border-radius:8px}
+    .smartschool-live-overlay .smartschool-jitsi-frame iframe{width:100%!important;height:100%!important}
+    .smartschool-live-overlay .lesson-session-note{flex:0 0 auto;margin:6px 0 0;padding-top:8px}
+    .smartschool-live-overlay .live-classroom-clock{font-size:clamp(20px,4vw,32px);padding:4px;margin:2px 0}
+    .smartschool-live-overlay .live-classroom-heading{margin:4px 0}
+    .smartschool-live-overlay h2{margin:4px 0;font-size:1.1rem}
+    .smartschool-live-overlay .live-classroom-meta{margin:2px 0;font-size:.85rem}
+    @media(max-width:600px){.smartschool-live-overlay .smartschool-live-panel{padding:6px!important}.smartschool-live-overlay .smartschool-jitsi-frame{height:auto;min-height:0;margin:4px 0}.smartschool-live-overlay .lesson-session-note{font-size:.7rem}}
     .live-classroom-heading{margin:16px 0 8px;color:#14284b}
     .live-classroom-error{color:#b42318;background:#fff1f0;border-radius:8px;padding:12px}
     .live-classroom-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
