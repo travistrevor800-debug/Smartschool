@@ -175,17 +175,66 @@
         button.dataset.liveStart = lesson.id;
         button.textContent = "Start live classroom";
         card.appendChild(button);
+        const attendanceButton = document.createElement("button");
+        attendanceButton.type = "button";
+        attendanceButton.className = "text-button smartschool-live-attendance";
+        attendanceButton.dataset.liveAttendance = lesson.id;
+        attendanceButton.textContent = "View lesson attendance";
+        card.appendChild(attendanceButton);
       });
     };
+  }
+
+  async function showLessonAttendance(lesson, button) {
+    button.disabled = true;
+    try {
+      const { data, error } = await sb.from("lesson_attendance")
+        .select("joined_at, completed_at, seconds_in_class, students(full_name, admission_no)")
+        .eq("lesson_id", lesson.id)
+        .order("joined_at", { ascending: false });
+      if (error) throw error;
+      const card = button.closest(".learning-card");
+      let panel = card?.querySelector(".smartschool-live-attendance-list");
+      if (!panel) {
+        panel = document.createElement("div");
+        panel.className = "smartschool-live-attendance-list";
+        card?.appendChild(panel);
+      }
+      if (!panel) return;
+      if (!data || !data.length) {
+        panel.textContent = "No student attendance has been recorded for this lesson yet.";
+      } else {
+        panel.innerHTML = data.map(row => {
+          const student = row.students || {};
+          const name = escapeHTML(student.full_name || "Student");
+          const admission = escapeHTML(student.admission_no || "");
+          const joined = row.joined_at ? escapeHTML(new Date(row.joined_at).toLocaleString()) : "Unknown";
+          const minutes = Math.max(0, Math.floor(Number(row.seconds_in_class || 0) / 60));
+          const status = row.completed_at ? "Completed" : "In progress";
+          return '<div class="smartschool-live-attendance-row"><span><strong>' + name + '</strong><small>' + admission + ' • ' + joined + '</small></span><span>' + minutes + ' min • ' + status + '</span></div>';
+        }).join("");
+      }
+    } catch (error) {
+      alert(error.message || "Could not load lesson attendance.");
+    } finally {
+      button.disabled = false;
+    }
   }
 
   if (contentPage && !contentPage.dataset.liveClassroomHandler) {
     contentPage.dataset.liveClassroomHandler = "1";
     contentPage.addEventListener("click", event => {
-      const button = event.target.closest("[data-live-start]");
-      if (!button) return;
-      const lesson = lessons.find(item => String(item.id) === String(button.dataset.liveStart));
-      if (lesson) startTeacherClassroom(lesson, button);
+      const startButton = event.target.closest("[data-live-start]");
+      if (startButton) {
+        const lesson = lessons.find(item => String(item.id) === String(startButton.dataset.liveStart));
+        if (lesson) startTeacherClassroom(lesson, startButton);
+        return;
+      }
+      const attendanceButton = event.target.closest("[data-live-attendance]");
+      if (attendanceButton) {
+        const lesson = lessons.find(item => String(item.id) === String(attendanceButton.dataset.liveAttendance));
+        if (lesson) showLessonAttendance(lesson, attendanceButton);
+      }
     });
   }
 
@@ -200,6 +249,10 @@
     .live-classroom-clock{font-size:clamp(28px,7vw,46px);padding:10px;margin:8px 0}
     .smartschool-live-panel{width:min(1100px,100%)}
     .smartschool-live-start{margin-top:12px}
+    .smartschool-live-attendance{display:block;margin-top:8px;padding:8px 0;border:0;background:transparent;color:#315b91;text-decoration:underline;font-weight:700;cursor:pointer}
+    .smartschool-live-attendance-list{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px}
+    .smartschool-live-attendance-row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+    .smartschool-live-attendance-row small{display:block;color:#667085;margin-top:3px}
     @media(max-width:600px){.smartschool-jitsi-frame{height:55vh;min-height:300px}}
   `;
   document.head.appendChild(style);
