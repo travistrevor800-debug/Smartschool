@@ -7,7 +7,7 @@
       <header class="school-assistant-head">
         <div><strong>School Assistant</strong><small id="schoolAssistantRole">Ready to help</small></div>
         <div style="display:flex;gap:6px;align-items:center">
-          <button id="schoolAssistantAccounts" type="button" class="assistant-secondary hidden">Accounts</button>
+          <button id="schoolAssistantAccounts" type="button" class="assistant-secondary hidden" style="font-size:12px;padding:6px 9px;border-radius:7px">Accounts</button>
           <button id="schoolAssistantClose" type="button" aria-label="Close assistant">×</button>
         </div>
       </header>
@@ -121,21 +121,34 @@
       let studentAccount = null;
       let studentAlreadyExists = false;
       try {
-        const studentResponse = await sb.functions.invoke("create-user", { body: { role: "student", student_id: studentId } });
-        if (studentResponse.error || studentResponse.data?.error) {
-          const reason = studentResponse.data?.error || studentResponse.error?.message || "Student account creation failed.";
-          if (/already has a login account/i.test(reason)) studentAlreadyExists = true;
-          else throw new Error(reason);
-        } else studentAccount = studentResponse.data;
+        const invokeAccount = async payload => {
+          const { data, error } = await sb.functions.invoke("create-user", { body: payload });
+          if (error) {
+            let reason = error.message || "Account action failed.";
+            try {
+              const detail = await error.context.json();
+              if (detail?.error) reason = detail.error;
+            } catch (_) {}
+            throw new Error(reason);
+          }
+          if (data?.error) throw new Error(data.error);
+          return data || {};
+        };
+        try {
+          studentAccount = await invokeAccount({ role: "student", student_id: studentId });
+        } catch (error) {
+          if (/already has a login account/i.test(error.message)) studentAlreadyExists = true;
+          else throw error;
+        }
         const parentBody = parentId
           ? { role: "parent", student_id: studentId, parent_profile_id: parentId }
           : { role: "parent", student_id: studentId, full_name: parentName };
-        const parentResponse = await sb.functions.invoke("create-user", { body: parentBody });
-        if (parentResponse.error || parentResponse.data?.error) {
-          const reason = parentResponse.data?.error || parentResponse.error?.message || "Parent linking failed.";
-          throw new Error((studentAccount ? "Student login created, but parent linking failed: " : "") + reason);
+        let parentAccount;
+        try {
+          parentAccount = await invokeAccount(parentBody);
+        } catch (error) {
+          throw new Error((studentAccount ? "Student login created, but parent linking failed: " : "") + error.message);
         }
-        const parentAccount = parentResponse.data || {};
         const loginLines = [
           "Account setup completed for " + student.full_name + " (" + student.admission_no + ").",
           studentAlreadyExists ? "Student login: already existed; it was not duplicated." : "Student login ID: " + student.admission_no,
