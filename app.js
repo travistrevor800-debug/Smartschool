@@ -2114,7 +2114,7 @@ function renderContestsPage() {
    SECURE EXAMINATIONS
    ========================================================= */
 let activeExamAttempt=null, activeExamAnswers={}, examTimerInterval=null, examSaveTimer=null, examSubmitting=false;
-let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null, examFullscreenHandler=null, examKeydownHandler=null, examSubmitRetryTimer=null, examFullscreenEnforced=false;
+let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null, examFullscreenHandler=null, examKeydownHandler=null, examSubmitRetryTimer=null, examFullscreenEnforced=false, examFullscreenExitPending=false;
 function examTimeLabel(v){return v?new Date(v).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short"}):"Not scheduled";}
 function stopExamGuards(){
  if(examTimerInterval)clearInterval(examTimerInterval);
@@ -2127,7 +2127,7 @@ function stopExamGuards(){
  if(examFullscreenHandler)document.removeEventListener("fullscreenchange",examFullscreenHandler);
  if(examKeydownHandler)document.removeEventListener("keydown",examKeydownHandler,true);
  examVisibilityHandler=examPagehideHandler=examBeforeUnloadHandler=examFullscreenHandler=examKeydownHandler=null;
- examFullscreenEnforced=false;
+ examFullscreenEnforced=false;examFullscreenExitPending=false;
 }
 function closeExamWorkspace(message){
  const wasFullscreen=!!document.fullscreenElement;
