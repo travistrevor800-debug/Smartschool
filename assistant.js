@@ -298,7 +298,7 @@
       });
       if (!students.length) return addMessage("There are no rows to register.", "assistant");
       if (students.some(s => !s.full_name || !s.admission_no)) return addMessage("Every row needs a student name and admission number.", "assistant");
-      if (!confirm("Register " + students.length + " reviewed student record(s)? This writes to the school database. Login accounts are not created automatically.")) return;
+      if (!confirm("Register " + students.length + " reviewed student record(s)? This writes to the school database and creates student login accounts automatically.")) return;
       button.disabled = true;
       try {
         const result = await invoke({ task:"register_students", students });
