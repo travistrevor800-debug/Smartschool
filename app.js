@@ -2173,12 +2173,27 @@ async function recordExamIntegrityEvent(eventType){
 }
 async function openSecureExam(assessment,existingAttempt){
  if(currentUser?.role!=="student")return;
+ examFullscreenExitPending=false;
+ if(document.documentElement.requestFullscreen){
+  examFullscreenEnforced=true;
+  examFullscreenHandler=()=>{
+   if(!examFullscreenEnforced||document.fullscreenElement)return;
+   if(activeExamAttempt){void recordExamIntegrityEvent("fullscreen_exit");void submitActiveExam("fullscreen_exit");}
+   else examFullscreenExitPending=true;
+  };
+  document.addEventListener("fullscreenchange",examFullscreenHandler);
+  try{
+   const request=document.documentElement.requestFullscreen();
+   if(request&&typeof request.catch==="function")request.catch(()=>{examFullscreenEnforced=false;examFullscreenExitPending=false;if(examFullscreenHandler)document.removeEventListener("fullscreenchange",examFullscreenHandler);examFullscreenHandler=null;});
+  }catch(_){examFullscreenEnforced=false;examFullscreenExitPending=false;if(examFullscreenHandler)document.removeEventListener("fullscreenchange",examFullscreenHandler);examFullscreenHandler=null;}
+ }
  let attempt=existingAttempt;
- if(!attempt){const result=await sb.rpc("start_attempt",{p_assessment:assessment.id});if(result.error){alert("This examination cannot be started: "+result.error.message);return;}attempt=result.data;}
- if(attempt.submitted_at){alert("This examination has already been submitted.");return;}
+ if(!attempt){const result=await sb.rpc("start_attempt",{p_assessment:assessment.id});if(result.error){stopExamGuards();if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});alert("This examination cannot be started: "+result.error.message);return;}attempt=result.data;}
+ if(attempt.submitted_at){stopExamGuards();if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});alert("This examination has already been submitted.");return;}
  activeExamAttempt={id:attempt.id,deadlineAt:attempt.deadline_at};activeExamAnswers={...(attempt.answers||{})};
+ if(examFullscreenExitPending){void recordExamIntegrityEvent("fullscreen_exit");void submitActiveExam("fullscreen_exit");return;}
  const loaded=await sb.rpc("get_attempt_questions",{p_attempt:attempt.id});
- if(loaded.error){activeExamAttempt=null;alert("Could not load examination questions: "+loaded.error.message);return;}
+ if(loaded.error){activeExamAttempt=null;stopExamGuards();if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});alert("Could not load examination questions: "+loaded.error.message);return;}
  if(!loaded.data?.length){await submitActiveExam("time_expired");return;}
  window.SmartschoolAssistant?.hide();
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
@@ -2225,13 +2240,11 @@ async function openSecureExam(assessment,existingAttempt){
  examVisibilityHandler=()=>{if(document.visibilityState==="hidden"&&activeExamAttempt){void recordExamIntegrityEvent("tab_hidden");void submitActiveExam("tab_hidden");}};
  examPagehideHandler=()=>{if(activeExamAttempt&&!examSubmitting){void recordExamIntegrityEvent("page_exit");void submitActiveExam("page_exit");}};
  examBeforeUnloadHandler=event=>{if(!activeExamAttempt)return;void recordExamIntegrityEvent("page_exit");void submitActiveExam("page_exit");event.preventDefault();event.returnValue="";};
- examFullscreenHandler=()=>{if(examFullscreenEnforced&&!document.fullscreenElement&&activeExamAttempt){void recordExamIntegrityEvent("fullscreen_exit");void submitActiveExam("fullscreen_exit");}};
- document.addEventListener("fullscreenchange",examFullscreenHandler);
  document.addEventListener("visibilitychange",examVisibilityHandler);
  window.addEventListener("pagehide",examPagehideHandler);
  window.addEventListener("beforeunload",examBeforeUnloadHandler);
  tick();examTimerInterval=setInterval(tick,1000);
- try{if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();examFullscreenEnforced=!!document.fullscreenElement;}}catch(_){examFullscreenEnforced=false;}
+
 }
 async function renderExaminationsPage(){
  if(!hasPermission("examinations"))return showAccessDenied();
