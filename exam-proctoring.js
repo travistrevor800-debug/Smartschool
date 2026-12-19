@@ -1,12 +1,12 @@
 /* Smartschool exam camera/microphone proctoring.
  * Student media is OFF until the student explicitly opts in.
- * Pilot transport: public Jitsi rooms. For school-wide/high-stakes use,
- * replace with authenticated Jitsi as a Service/self-hosted JWT deployment.
+ * Every participant receives a short-lived, room-scoped JaaS JWT from the
+ * server after the server verifies their authenticated role and exam access.
  */
 (function () {
   "use strict";
 
-  const JITSI_DOMAIN = "meet.jit.si";
+  const JITSI_DOMAIN = "8x8.vc";
   let apiScriptPromise = null;
   let studentApi = null;
   let teacherApi = null;
@@ -30,12 +30,33 @@
   }
 
   function displayName() {
-    return currentUser?.full_name || currentUser?.fullName || currentUser?.name || currentUser?.email || "Smartschool participant";
+    return currentUser?.full_name || currentUser?.fullName || currentUser?.username || currentUser?.name || currentUser?.email || "Smartschool participant";
   }
 
-  function makeApi(container, roomName, isTeacher) {
-    return loadApi().then(() => new window.JitsiMeetExternalAPI(JITSI_DOMAIN, {
-      roomName,
+  async function makeApi(container, assessmentId, attemptId, isTeacher, expectedRoomName) {
+    const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+    if (sessionError || !sessionData?.session?.access_token) {
+      throw new Error("Your Smartschool session has expired. Sign in again.");
+    }
+    const response = await fetch("/api/exam-proctor-token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + sessionData.session.access_token
+      },
+      body: JSON.stringify({ assessmentId, attemptId: attemptId || null })
+    });
+    const tokenData = await response.json().catch(() => ({}));
+    if (!response.ok || !tokenData.jwt) {
+      throw new Error(tokenData.error || "The secure examination session could not be authorized.");
+    }
+    if (expectedRoomName && tokenData.roomName !== expectedRoomName) {
+      throw new Error("The authorized examination room did not match this assessment.");
+    }
+    await loadApi();
+    return new window.JitsiMeetExternalAPI(JITSI_DOMAIN, {
+      roomName: tokenData.roomName,
+      jwt: tokenData.jwt,
       parentNode: container,
       width: "100%",
       height: "100%",
@@ -47,12 +68,14 @@
         startWithVideoMuted: !!isTeacher,
         disableDeepLinking: true,
         disableInviteFunctions: true,
-        doNotStoreRoom: true
+        doNotStoreRoom: true,
+        recordingService: { enabled: false },
+        liveStreaming: { enabled: false }
       },
       interfaceConfigOverwrite: {
         TOOLBAR_BUTTONS: ["microphone", "camera", "hangup", "tileview", "fullscreen", "settings", "raisehand"]
       }
-    }));
+    });
   }
 
   async function setConsent(attemptId, granted) {
@@ -61,7 +84,7 @@
       p_attempt: attemptId,
       p_granted: !!granted
     });
-    if (error) console.warn("Could not update examination camera/microphone consent:", error);
+    if (error) throw error;
   }
 
   function stopStudentMeeting() {
@@ -77,7 +100,7 @@
     stopStudentMeeting();
     studentAttemptId = null;
     studentConsent = false;
-    if (attemptId) await setConsent(attemptId, false);
+    if (attemptId) { try { await setConsent(attemptId, false); } catch (error) { console.warn("Could not revoke exam media consent:", error); } }
   }
 
   function attachStudent(assessment, attemptId, examOverlay) {
@@ -90,7 +113,7 @@
     panel.innerHTML = `
       <div class="exam-proctor-student-copy">
         <strong>Live examination supervision</strong>
-        <span>Your camera and microphone are currently OFF. If you choose to enable them, your assigned supervisor can see and hear you during this examination. You may stop sharing at any time. This pilot currently uses public Jitsi rooms.</span>
+        <span>Your camera and microphone are OFF by default. If you choose to enable them, your authorized examination supervisor can see and hear you during this examination. You may stop sharing at any time.</span>
       </div>
       <div class="exam-proctor-student-actions">
         <button type="button" class="primary-button" data-proctor-enable>Enable camera &amp; microphone</button>
@@ -126,7 +149,7 @@
       video.hidden = false;
       try {
         // This action is only invoked after the student's explicit click.
-        studentApi = await makeApi(video, assessment.proctor_room_name, false);
+        studentApi = await makeApi(video, assessment.id, attemptId, false, assessment.proctor_room_name);
         studentConsent = true;
         studentAttemptId = attemptId;
         await setConsent(attemptId, true);
@@ -193,6 +216,7 @@
             <button type="button" data-proctor-close>Close supervision</button>
           </header>
           <p class="exam-proctor-teacher-notice">Student camera and microphone streams appear only after each student explicitly enables them. Your own microphone and camera start OFF.</p>
+          <div class="exam-proctor-roster" aria-label="Candidate consent status">Loading candidate status…</div>
           <div class="exam-proctor-teacher-frame" aria-label="Live student camera and microphone conference"></div>
           <p class="exam-proctor-teacher-status" aria-live="polite">Waiting for students to join and enable their media…</p>
         </section>`;
@@ -203,7 +227,7 @@
       teacherOverlay.querySelector("[data-proctor-close]").addEventListener("click", closeTeacher);
 
       const frame = teacherOverlay.querySelector(".exam-proctor-teacher-frame");
-      teacherApi = await makeApi(frame, data.proctor_room_name, true);
+      teacherApi = await makeApi(frame, data.id, null, true, data.proctor_room_name);
       const roster = teacherOverlay.querySelector(".exam-proctor-roster");
       const refresh = () => refreshRoster(data.id, roster);
       void refresh();
