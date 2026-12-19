@@ -223,13 +223,16 @@
     draft.classList.remove("hidden");
     const opLabels = {
       register_students:"Register students and create their logins",
+      create_student_logins:"Create login accounts for students without one",
       record_results:"Record or update student results",
       record_attendance:"Record student attendance",
       update_students:"Update student records"
     };
-    const key = action.operation === "register_students" ? "students" : action.operation === "record_results" ? "results" : action.operation === "record_attendance" ? "attendance" : "updates";
+    const key = ["register_students","create_student_logins"].includes(action.operation) ? "students" : action.operation === "record_results" ? "results" : action.operation === "record_attendance" ? "attendance" : "updates";
     const rows = action[key] || [];
-    const columns = action.operation === "register_students"
+    const columns = action.operation === "create_student_logins"
+      ? ["full_name","admission_no"]
+      : action.operation === "register_students"
       ? ["full_name","admission_no","class_name"]
       : action.operation === "record_results"
         ? ["admission_no","student_name","subject_name","score","term","academic_year"]
@@ -256,6 +259,11 @@
           if(result.credentials?.length){
             summary+="\n\nSTUDENT LOGIN DETAILS (share privately):\\n"+result.credentials.map(x=>x.full_name+" | Login: "+x.login+" | Temporary password: "+x.initial_password).join("\n");
           }
+        }else if(action.operation==="create_student_logins"){
+          summary=result.logins_created+" student login(s) created successfully.";
+          if(result.already_linked_or_changed)summary+=" "+result.already_linked_or_changed+" record(s) were already linked or changed and were skipped.";
+          if(result.login_failures?.length)summary+=" Failed: "+result.login_failures.map(x=>x.admission_no+" ("+x.error+")").join("; ")+".";
+          if(result.credentials?.length)summary+=String.fromCharCode(10,10)+"STUDENT LOGIN DETAILS (share privately):"+String.fromCharCode(10)+result.credentials.map(x=>x.full_name+" | Login: "+x.login+" | Temporary password: "+x.initial_password).join(String.fromCharCode(10));
         }else if(action.operation==="record_results")summary=result.updated+" result row(s) saved or updated.";
         else if(action.operation==="record_attendance")summary=result.updated+" attendance record(s) saved or updated.";
         else summary=result.updated+" student record(s) updated.";
