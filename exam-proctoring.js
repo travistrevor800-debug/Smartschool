@@ -13,6 +13,7 @@
   let studentAttemptId = null;
   let studentConsent = false;
   let teacherOverlay = null;
+  let teacherRosterTimer = null;
 
   function loadApi() {
     if (window.JitsiMeetExternalAPI) return Promise.resolve();
@@ -171,6 +172,11 @@
         .single();
       if (error) throw error;
       if (!data?.proctor_room_name) throw new Error("This examination does not have a supervision room.");
+      const examStart = new Date(data.starts_at).getTime();
+      const examEnd = examStart + Number(data.duration_minutes) * 60000;
+      if (Date.now() < examStart - 15 * 60000 || Date.now() > examEnd + 5 * 60000) {
+        throw new Error("Live supervision is available from 15 minutes before the examination until 5 minutes after its scheduled end.");
+      }
       if (currentUser.role === "teacher" && typeof teacherCanAccessPair === "function" && !teacherCanAccessPair(data.class_id, data.subject_id)) {
         throw new Error("You are not assigned to supervise this class and subject.");
       }
@@ -198,6 +204,10 @@
 
       const frame = teacherOverlay.querySelector(".exam-proctor-teacher-frame");
       teacherApi = await makeApi(frame, data.proctor_room_name, true);
+      const roster = teacherOverlay.querySelector(".exam-proctor-roster");
+      const refresh = () => refreshRoster(data.id, roster);
+      void refresh();
+      teacherRosterTimer = window.setInterval(refresh, 5000);
       teacherApi.addEventListener("participantJoined", () => updateParticipantCount());
       teacherApi.addEventListener("participantLeft", () => updateParticipantCount());
       teacherApi.addEventListener("videoConferenceJoined", () => {
@@ -214,6 +224,33 @@
     }
   }
 
+  async function refreshRoster(assessmentId, host) {
+    if (!host || !teacherOverlay) return;
+    try {
+      const { data: attempts, error } = await sb.from("attempts")
+        .select("id,student_id,submitted_at,students(full_name,admission_no)")
+        .eq("assessment_id", assessmentId)
+        .order("started_at", { ascending: true });
+      if (error) throw error;
+      if (!attempts?.length) { host.textContent = "No students have started this examination yet."; return; }
+      const ids = attempts.map(row => row.id);
+      const { data: consents, error: consentError } = await sb.from("exam_proctor_consents")
+        .select("attempt_id,consent_granted,updated_at")
+        .in("attempt_id", ids);
+      if (consentError) throw consentError;
+      const consentMap = new Map((consents || []).map(row => [row.attempt_id, row]));
+      host.innerHTML = attempts.map(row => {
+        const student = row.students || {};
+        const consent = consentMap.get(row.id);
+        const state = row.submitted_at ? "Submitted" : consent?.consent_granted ? "Camera/mic enabled" : "Media not shared";
+        return '<div class="exam-proctor-roster-row"><span><b>' + escapeHTML(student.full_name || "Student") + '</b><small>' + escapeHTML(student.admission_no || "") + '</small></span><span>' + state + '</span></div>';
+      }).join("");
+    } catch (error) {
+      host.textContent = "Candidate consent status is unavailable. Live participants will still appear in the video panel.";
+      console.warn("Exam proctor roster could not be refreshed:", error);
+    }
+  }
+
   function updateParticipantCount() {
     if (!teacherApi || !teacherOverlay) return;
     try {
@@ -224,6 +261,8 @@
   }
 
   function closeTeacher() {
+    if (teacherRosterTimer) window.clearInterval(teacherRosterTimer);
+    teacherRosterTimer = null;
     if (teacherApi) {
       try { teacherApi.dispose(); } catch (_) {}
       teacherApi = null;
@@ -248,7 +287,7 @@
     .exam-proctor-teacher-header p{margin:0;color:#d7e0ed;font-size:.82rem}
     .exam-proctor-teacher-header button{border:0;border-radius:8px;padding:10px 14px;background:#b42318;color:#fff;font-weight:700}
     .exam-proctor-teacher-notice{margin:0;padding:10px 16px;background:#fff5dc;color:#755116;font-size:.82rem}
-    .exam-proctor-teacher-frame{flex:1;min-height:0;width:100%;background:#101828}
+    .exam-proctor-roster{max-height:120px;overflow:auto;padding:6px 14px;background:#f8fafc;border-bottom:1px solid #e3e8ef;font-size:.78rem}.exam-proctor-roster-row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #e6ebf2}.exam-proctor-roster-row small{display:block;color:#667085}.exam-proctor-teacher-frame{flex:1;min-height:0;width:100%;background:#101828}
     .exam-proctor-teacher-frame iframe{width:100%!important;height:100%!important;border:0!important}
     .exam-proctor-teacher-status{margin:0;padding:8px 14px;font-size:.8rem;color:#53647b;background:#f8fafc}
     @media(max-width:600px){.exam-proctor-student-actions{align-items:stretch;flex-direction:column}.exam-proctor-student-actions button{width:100%}.exam-proctor-teacher-header{padding:9px}.exam-proctor-teacher-header h2{font-size:1rem}.exam-proctor-teacher-header button{padding:8px;font-size:.75rem}}
