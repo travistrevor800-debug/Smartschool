@@ -849,7 +849,7 @@ navigationItems.forEach(item => {
 
 function showPage(page) {
   if (activeExamAttempt && page !== "examinations") {
-    void submitActiveExam("page_exit").finally(() => showPage(page));
+    void submitActiveExam("page_exit").finally(() => { if(!activeExamAttempt)showPage(page); });
     return;
   }
 
@@ -2114,20 +2114,25 @@ function renderContestsPage() {
    SECURE EXAMINATIONS
    ========================================================= */
 let activeExamAttempt=null, activeExamAnswers={}, examTimerInterval=null, examSaveTimer=null, examSubmitting=false;
-let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null;
+let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null, examFullscreenHandler=null, examSubmitRetryTimer=null, examFullscreenEnforced=false;
 function examTimeLabel(v){return v?new Date(v).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short"}):"Not scheduled";}
 function stopExamGuards(){
  if(examTimerInterval)clearInterval(examTimerInterval);
  if(examSaveTimer)clearTimeout(examSaveTimer);
- examTimerInterval=examSaveTimer=null;
+ if(examSubmitRetryTimer)clearTimeout(examSubmitRetryTimer);
+ examTimerInterval=examSaveTimer=examSubmitRetryTimer=null;
  if(examVisibilityHandler)document.removeEventListener("visibilitychange",examVisibilityHandler);
  if(examPagehideHandler)window.removeEventListener("pagehide",examPagehideHandler);
  if(examBeforeUnloadHandler)window.removeEventListener("beforeunload",examBeforeUnloadHandler);
- examVisibilityHandler=examPagehideHandler=examBeforeUnloadHandler=null;
+ if(examFullscreenHandler)document.removeEventListener("fullscreenchange",examFullscreenHandler);
+ examVisibilityHandler=examPagehideHandler=examBeforeUnloadHandler=examFullscreenHandler=null;
+ examFullscreenEnforced=false;
 }
 function closeExamWorkspace(message){
+ const wasFullscreen=!!document.fullscreenElement;
  stopExamGuards(); activeExamAttempt=null; examSubmitting=false;
  document.getElementById("secureExamOverlay")?.remove();
+ if(wasFullscreen&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});
  window.SmartschoolAssistant?.show();
  if(message)alert(message);
 }
@@ -2139,8 +2144,10 @@ async function submitActiveExam(reason){
  const {data,error}=await sb.rpc("submit_attempt",{p_attempt:activeExamAttempt.id,p_answers:activeExamAnswers,p_reason:reason||"manual"});
  if(error){
   examSubmitting=false;
-  if(status)status.textContent="Submission is not yet confirmed. Keep this page open while Smartschool retries.";
-  console.error("Exam submission failed:",error); return;
+  if(status)status.textContent="Submission is not yet confirmed. Stay online and keep this page open; Smartschool will retry automatically.";
+  console.error("Exam submission failed:",error);
+  if(!examSubmitRetryTimer)examSubmitRetryTimer=setTimeout(()=>{examSubmitRetryTimer=null;void submitActiveExam(reason||"manual");},3000);
+  return;
  }
  closeExamWorkspace(reason==="manual"?"Your examination has been submitted.":reason==="time_expired"?"Time is up. Your examination was submitted automatically.":"Leaving the examination tab or page submitted your answers automatically.");
  if(document.querySelector(".nav-item.active")?.dataset.page==="examinations")void renderExaminationsPage();
@@ -2150,12 +2157,17 @@ async function saveExamAnswers(){
  const {error}=await sb.rpc("save_attempt_answers",{p_attempt:activeExamAttempt.id,p_answers:activeExamAnswers});
  const status=document.getElementById("secureExamStatus");
  if(status)status.textContent=error?"Connection issue: your latest answer has not yet been confirmed saved.":"All answers saved securely.";
- if(error)console.error("Exam autosave failed:",error);
+ if(error){console.error("Exam autosave failed:",error);if(activeExamAttempt&&!examSubmitting&&!examSaveTimer)examSaveTimer=setTimeout(()=>{examSaveTimer=null;void saveExamAnswers();},2500);}
 }
 function queueExamSave(){
  if(examSaveTimer)clearTimeout(examSaveTimer);
  const status=document.getElementById("secureExamStatus");if(status)status.textContent="Saving answer…";
  examSaveTimer=setTimeout(()=>void saveExamAnswers(),350);
+}
+async function recordExamIntegrityEvent(eventType){
+ if(!activeExamAttempt)return;
+ const {error}=await sb.rpc("record_exam_integrity_event",{p_attempt:activeExamAttempt.id,p_event_type:eventType});
+ if(error)console.warn("Exam integrity event could not be recorded:",eventType,error);
 }
 async function openSecureExam(assessment,existingAttempt){
  if(currentUser?.role!=="student")return;
@@ -2189,6 +2201,16 @@ async function openSecureExam(assessment,existingAttempt){
  overlay.querySelector("#secureExamSubmit").addEventListener("click",()=>{
   if(confirm("Submit your examination now? You will not be able to change your answers afterwards."))void submitActiveExam("manual");
  });
+ const blockedEvents=[["copy","copy_blocked"],["cut","cut_blocked"],["paste","paste_blocked"],["contextmenu","context_menu_blocked"]];
+ blockedEvents.forEach(([eventName,eventType])=>overlay.addEventListener(eventName,event=>{event.preventDefault();void recordExamIntegrityEvent(eventType);},true));
+ overlay.addEventListener("dragstart",event=>event.preventDefault(),true);
+ overlay.addEventListener("selectstart",event=>{if(!event.target.closest("input,textarea,[contenteditable=true]"))event.preventDefault();},true);
+ overlay.addEventListener("keydown",event=>{
+  const key=String(event.key||"").toLowerCase(),mod=event.ctrlKey||event.metaKey;
+  const blocked=(mod&&["a","c","x","v","p","s","u"].includes(key))||event.key==="F12"||(mod&&event.shiftKey&&["i","j","c"].includes(key));
+  if(event.key==="PrintScreen"){void recordExamIntegrityEvent("print_screen_key");return;}
+  if(blocked){event.preventDefault();event.stopPropagation();void recordExamIntegrityEvent("shortcut_blocked");}
+ },true);
  const tick=()=>{
   if(!activeExamAttempt)return;
   const remaining=Math.max(0,Math.ceil((new Date(activeExamAttempt.deadlineAt).getTime()-Date.now())/1000));
@@ -2196,14 +2218,16 @@ async function openSecureExam(assessment,existingAttempt){
   if(clock)clock.textContent=Math.floor(remaining/60).toString().padStart(2,"0")+":"+String(remaining%60).padStart(2,"0");
   if(remaining<=0)void submitActiveExam("time_expired");
  };
- examVisibilityHandler=()=>{if(document.visibilityState==="hidden"&&activeExamAttempt)void submitActiveExam("tab_hidden");};
- examPagehideHandler=()=>{if(activeExamAttempt&&!examSubmitting)void submitActiveExam("page_exit");};
- examBeforeUnloadHandler=event=>{if(!activeExamAttempt)return;void submitActiveExam("page_exit");event.preventDefault();event.returnValue="";};
+ examVisibilityHandler=()=>{if(document.visibilityState==="hidden"&&activeExamAttempt){void recordExamIntegrityEvent("tab_hidden");void submitActiveExam("tab_hidden");}};
+ examPagehideHandler=()=>{if(activeExamAttempt&&!examSubmitting){void recordExamIntegrityEvent("page_exit");void submitActiveExam("page_exit");}};
+ examBeforeUnloadHandler=event=>{if(!activeExamAttempt)return;void recordExamIntegrityEvent("page_exit");void submitActiveExam("page_exit");event.preventDefault();event.returnValue="";};
+ examFullscreenHandler=()=>{if(examFullscreenEnforced&&!document.fullscreenElement&&activeExamAttempt){void recordExamIntegrityEvent("fullscreen_exit");void submitActiveExam("fullscreen_exit");}};
+ document.addEventListener("fullscreenchange",examFullscreenHandler);
  document.addEventListener("visibilitychange",examVisibilityHandler);
  window.addEventListener("pagehide",examPagehideHandler);
  window.addEventListener("beforeunload",examBeforeUnloadHandler);
  tick();examTimerInterval=setInterval(tick,1000);
- try{await document.documentElement.requestFullscreen?.();}catch(_){}
+ try{if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();examFullscreenEnforced=!!document.fullscreenElement;}}catch(_){examFullscreenEnforced=false;}
 }
 async function renderExaminationsPage(){
  if(!hasPermission("examinations"))return showAccessDenied();
