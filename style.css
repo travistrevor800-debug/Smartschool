@@ -465,6 +465,9 @@ tbody tr:hover { background: #f8f9fc; }
 .lesson-session-note{font-size:.82rem;border-top:1px solid #e3e8ef;padding-top:14px;margin-top:18px}
 
 /* Secure examination workspace */
+#secureExamOverlay,#secureExamOverlay *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+#secureExamOverlay input,#secureExamOverlay textarea{user-select:text!important;-webkit-user-select:text!important}
+#secureExamOverlay button,#secureExamOverlay input{touch-action:manipulation}
 .secure-exam-overlay{position:fixed;inset:0;z-index:20000;background:#07152c;display:grid;place-items:center;padding:12px;color:#172b4d}
 .secure-exam-panel{width:min(980px,100%);height:min(94dvh,900px);display:flex;flex-direction:column;overflow:hidden;background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.4)}
 .secure-exam-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 20px;background:#14284b;color:#fff}
