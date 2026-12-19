@@ -2114,7 +2114,7 @@ function renderContestsPage() {
    SECURE EXAMINATIONS
    ========================================================= */
 let activeExamAttempt=null, activeExamAnswers={}, examTimerInterval=null, examSaveTimer=null, examSubmitting=false;
-let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null, examFullscreenHandler=null, examSubmitRetryTimer=null, examFullscreenEnforced=false;
+let examVisibilityHandler=null, examPagehideHandler=null, examBeforeUnloadHandler=null, examFullscreenHandler=null, examKeydownHandler=null, examSubmitRetryTimer=null, examFullscreenEnforced=false;
 function examTimeLabel(v){return v?new Date(v).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short"}):"Not scheduled";}
 function stopExamGuards(){
  if(examTimerInterval)clearInterval(examTimerInterval);
@@ -2125,7 +2125,8 @@ function stopExamGuards(){
  if(examPagehideHandler)window.removeEventListener("pagehide",examPagehideHandler);
  if(examBeforeUnloadHandler)window.removeEventListener("beforeunload",examBeforeUnloadHandler);
  if(examFullscreenHandler)document.removeEventListener("fullscreenchange",examFullscreenHandler);
- examVisibilityHandler=examPagehideHandler=examBeforeUnloadHandler=examFullscreenHandler=null;
+ if(examKeydownHandler)document.removeEventListener("keydown",examKeydownHandler,true);
+ examVisibilityHandler=examPagehideHandler=examBeforeUnloadHandler=examFullscreenHandler=examKeydownHandler=null;
  examFullscreenEnforced=false;
 }
 function closeExamWorkspace(message){
@@ -2141,6 +2142,7 @@ async function submitActiveExam(reason){
  examSubmitting=true;
  const status=document.getElementById("secureExamStatus");
  if(status)status.textContent="Submitting your answers securely…";
+ document.getElementById("secureExamOverlay")?.querySelectorAll("input,button").forEach(control=>{control.disabled=true;});
  const {data,error}=await sb.rpc("submit_attempt",{p_attempt:activeExamAttempt.id,p_answers:activeExamAnswers,p_reason:reason||"manual"});
  if(error){
   examSubmitting=false;
@@ -2162,7 +2164,7 @@ async function saveExamAnswers(){
 function queueExamSave(){
  if(examSaveTimer)clearTimeout(examSaveTimer);
  const status=document.getElementById("secureExamStatus");if(status)status.textContent="Saving answer…";
- examSaveTimer=setTimeout(()=>void saveExamAnswers(),350);
+ examSaveTimer=setTimeout(()=>{examSaveTimer=null;void saveExamAnswers();},350);
 }
 async function recordExamIntegrityEvent(eventType){
  if(!activeExamAttempt)return;
@@ -2205,12 +2207,14 @@ async function openSecureExam(assessment,existingAttempt){
  blockedEvents.forEach(([eventName,eventType])=>overlay.addEventListener(eventName,event=>{event.preventDefault();void recordExamIntegrityEvent(eventType);},true));
  overlay.addEventListener("dragstart",event=>event.preventDefault(),true);
  overlay.addEventListener("selectstart",event=>{if(!event.target.closest("input,textarea,[contenteditable=true]"))event.preventDefault();},true);
- overlay.addEventListener("keydown",event=>{
+ examKeydownHandler=event=>{
+  if(!activeExamAttempt||!document.getElementById("secureExamOverlay"))return;
   const key=String(event.key||"").toLowerCase(),mod=event.ctrlKey||event.metaKey;
   const blocked=(mod&&["a","c","x","v","p","s","u"].includes(key))||event.key==="F12"||(mod&&event.shiftKey&&["i","j","c"].includes(key));
   if(event.key==="PrintScreen"){void recordExamIntegrityEvent("print_screen_key");return;}
   if(blocked){event.preventDefault();event.stopPropagation();void recordExamIntegrityEvent("shortcut_blocked");}
- },true);
+ };
+ document.addEventListener("keydown",examKeydownHandler,true);
  const tick=()=>{
   if(!activeExamAttempt)return;
   const remaining=Math.max(0,Math.ceil((new Date(activeExamAttempt.deadlineAt).getTime()-Date.now())/1000));
