@@ -242,7 +242,7 @@
       host.innerHTML = attempts.map(row => {
         const student = row.students || {};
         const consent = consentMap.get(row.id);
-        const state = row.submitted_at ? "Submitted" : consent?.consent_granted ? "Camera/mic enabled" : "Media not shared";
+        const state = row.submitted_at ? "Submitted" : consent?.consent_granted ? "Consent granted" : "Media not shared";
         return '<div class="exam-proctor-roster-row"><span><b>' + escapeHTML(student.full_name || "Student") + '</b><small>' + escapeHTML(student.admission_no || "") + '</small></span><span>' + state + '</span></div>';
       }).join("");
     } catch (error) {
