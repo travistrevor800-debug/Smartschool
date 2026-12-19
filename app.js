@@ -2193,6 +2193,7 @@ async function openSecureExam(assessment,existingAttempt){
  activeExamAttempt={id:attempt.id,deadlineAt:attempt.deadline_at};activeExamAnswers={...(attempt.answers||{})};
  if(examFullscreenExitPending){void recordExamIntegrityEvent("fullscreen_exit");void submitActiveExam("fullscreen_exit");return;}
  const loaded=await sb.rpc("get_attempt_questions",{p_attempt:attempt.id});
+ if(!activeExamAttempt||activeExamAttempt.id!==attempt.id)return;
  if(loaded.error){activeExamAttempt=null;stopExamGuards();if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});alert("Could not load examination questions: "+loaded.error.message);return;}
  if(!loaded.data?.length){await submitActiveExam("time_expired");return;}
  window.SmartschoolAssistant?.hide();
