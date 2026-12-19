@@ -218,6 +218,55 @@
     for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
     return { mimeType: file.type, data: btoa(binary), filename: file.name };
   }
+
+  function renderBulkPreview(action, count) {
+    draft.classList.remove("hidden");
+    const opLabels = {
+      register_students:"Register students and create their logins",
+      record_results:"Record or update student results",
+      record_attendance:"Record student attendance",
+      update_students:"Update student records"
+    };
+    const key = action.operation === "register_students" ? "students" : action.operation === "record_results" ? "results" : action.operation === "record_attendance" ? "attendance" : "updates";
+    const rows = action[key] || [];
+    const columns = action.operation === "register_students"
+      ? ["full_name","admission_no","class_name"]
+      : action.operation === "record_results"
+        ? ["admission_no","student_name","subject_name","score","term","academic_year"]
+        : action.operation === "record_attendance"
+          ? ["admission_no","student_name","status","attendance_date"]
+          : ["admission_no","student_name","full_name","class_name"];
+    draft.innerHTML = `
+      <div class="assistant-draft-heading"><strong>Review bulk change</strong><small>${esc(opLabels[action.operation] || "Bulk student update")} · ${count} record(s). Nothing has been saved yet.</small></div>
+      <div class="assistant-draft-table-wrap"><table class="assistant-draft-table"><thead><tr>${columns.map(x=>'<th>'+esc(x.replace(/_/g," "))+'</th>').join("")}</tr></thead>
+      <tbody>${rows.map(r=>'<tr>'+columns.map(col=>'<td>'+esc(r[col] ?? (col==="class_name" ? "" : "—"))+'</td>').join("")+'</tr>').join("")}</tbody></table></div>
+      <p class="assistant-warning">Confirm only if the student names, admission numbers, classes, subjects and values are correct. This action writes to the live school database.</p>
+      <div class="assistant-draft-actions"><button type="button" id="assistantCancelBulk" class="assistant-secondary">Cancel</button><button type="button" id="assistantConfirmBulk">Confirm and save ${count} record(s)</button></div>`;
+    draft.querySelector("#assistantCancelBulk").addEventListener("click",()=>{draft.classList.add("hidden");draft.innerHTML="";});
+    draft.querySelector("#assistantConfirmBulk").addEventListener("click",async event=>{
+      const button=event.currentTarget;
+      if(!confirm("Save these "+count+" student record change(s) to Smartschool?"))return;
+      button.disabled=true;button.textContent="Saving…";
+      try{
+        const result=await invoke({task:"execute_bulk_action",action});
+        let summary="";
+        if(action.operation==="register_students"){
+          summary=result.inserted+" student(s) registered. "+result.logins_created+" student login(s) created.";
+          if(result.login_failures?.length)summary+=" Login setup failed for: "+result.login_failures.map(x=>x.admission_no).join(", ")+".";
+          if(result.credentials?.length){
+            summary+="\\n\\nSTUDENT LOGIN DETAILS (share privately):\\n"+result.credentials.map(x=>x.full_name+" | Login: "+x.login+" | Temporary password: "+x.initial_password).join("\\n");
+          }
+        }else if(action.operation==="record_results")summary=result.updated+" result row(s) saved or updated.";
+        else if(action.operation==="record_attendance")summary=result.updated+" attendance record(s) saved or updated.";
+        else summary=result.updated+" student record(s) updated.";
+        addMessage(summary,"assistant");
+        draft.classList.add("hidden");draft.innerHTML="";
+        await loadSchoolData(currentUser.role);
+        if(activePage()==="students")showPage("students");
+      }catch(error){addMessage("Bulk save failed: "+error.message,"assistant");button.disabled=false;button.textContent="Retry save";}
+    });
+  }
+
   function renderDraft(records, notes) {
     draft.classList.remove("hidden");
     if (!records.length) {
@@ -253,7 +302,10 @@
       button.disabled = true;
       try {
         const result = await invoke({ task:"register_students", students });
-        addMessage(result.inserted + " student record(s) registered successfully. Login accounts have not been created.", "assistant");
+        let summary = result.inserted + " student record(s) registered. " + (result.logins_created || 0) + " student login(s) created automatically.";
+        if (result.login_failures?.length) summary += " Login creation failed for: " + result.login_failures.map(x=>x.admission_no).join(", ") + ".";
+        if (result.credentials?.length) summary += "\\n\\nSTUDENT LOGIN DETAILS (share privately):\\n" + result.credentials.map(x=>x.full_name + " | Login: " + x.login + " | Temporary password: " + x.initial_password).join("\\n");
+        addMessage(summary, "assistant");
         draft.classList.add("hidden");
         draft.innerHTML = "";
         await loadSchoolData(currentUser.role);
@@ -287,14 +339,20 @@
     send.textContent = "Working…";
     try {
       const attachment = file ? await encodeFile(file) : undefined;
+      const bulkIntent = !file && /\\b(register|add|create|update|change|record|enter|mark|assign|move|transfer)\\b/i.test(message) && /\\b(students?|marks?|results?|scores?|attendance|class|admission)\\b/i.test(message);
       const result = await invoke({
-        task: file ? "extract_students" : "chat",
+        task: file ? "extract_students" : bulkIntent ? "plan_bulk_action" : "chat",
         message: message || "Read this student register and extract the student details.",
         attachment
       });
       if (file) {
         renderDraft(result.students || [], result.document_notes || "");
-        addMessage("I have prepared a draft from the document. Please check every row before confirming registration.", "assistant");
+        addMessage("I have prepared a draft from the document. Please check every row before confirming registration. Student logins will be created automatically after registration.", "assistant");
+      } else if (bulkIntent && result.kind === "preview") {
+        renderBulkPreview(result.action, result.count);
+        addMessage("I've prepared a bulk-change preview. Review it below; nothing has been saved yet.", "assistant");
+      } else if (bulkIntent && result.kind === "clarify") {
+        addMessage(result.question || "Please provide the missing details.", "assistant");
       } else addMessage(result.reply || "I couldn't prepare a reply. Please try again.", "assistant");
       if (file) {
         selectedFile = null;
