@@ -2172,6 +2172,12 @@ async function recordExamIntegrityEvent(eventType){
  const {error}=await sb.rpc("record_exam_integrity_event",{p_attempt:activeExamAttempt.id,p_event_type:eventType});
  if(error)console.warn("Exam integrity event could not be recorded:",eventType,error);
 }
+async function renderImmutableQuestionPaper(host,url,mimeType,answers){
+ host.innerHTML='<div class="paper-workspace"><div class="paper-locked-banner">🔒 Original question paper · Read only <span>Answers are written in blue and saved separately.</span></div><div class="paper-pages" id="paperPages"></div></div>';
+ const pages=host.querySelector("#paperPages");
+ const addAnswerLayer=(page,index)=>{const wrap=document.createElement("section");wrap.className="paper-page";const label=document.createElement("label");label.className="paper-answer-label";label.textContent="Your answer · Page "+(index+1);const answer=document.createElement("textarea");answer.className="paper-answer-layer";answer.dataset.paperAnswer="paper_page_"+index;answer.placeholder="Write your answers for this page here…";answer.value=String(answers["paper_page_"+index]||"");wrap.append(page,label,answer);pages.appendChild(wrap);};
+ if(mimeType==="application/pdf"){if(!window.pdfjsLib)throw new Error("PDF reader could not load. Refresh the page and try again.");window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";const pdf=await window.pdfjsLib.getDocument({url}).promise;for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),base=page.getViewport({scale:1.35}),maxWidth=Math.min(960,Math.max(320,(host.clientWidth||window.innerWidth)-36)),scale=Math.min(1.35,maxWidth/base.width),viewport=page.getViewport({scale}),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.style.width="100%";canvas.style.height="auto";await page.render({canvasContext:ctx,viewport}).promise;addAnswerLayer(canvas,n-1);}}else{const image=document.createElement("img");image.alt="Original examination question paper (read only)";image.src=url;image.draggable=false;await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("The uploaded question paper image could not be displayed."));});addAnswerLayer(image,0);}
+}
 async function openSecureExam(assessment,existingAttempt){
  if(currentUser?.role!=="student")return;
  const proctorConsent = assessment.proctoring_enabled ? await window.SmartschoolExamProctor?.requestConsent() : null;
@@ -2198,7 +2204,7 @@ async function openSecureExam(assessment,existingAttempt){
  const loaded=await sb.rpc("get_attempt_questions",{p_attempt:attempt.id});
  if(!activeExamAttempt||activeExamAttempt.id!==attempt.id)return;
  if(loaded.error){activeExamAttempt=null;stopExamGuards();if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});alert("Could not load examination questions: "+loaded.error.message);return;}
- if(!loaded.data?.length){await submitActiveExam("time_expired");return;}
+ if(!loaded.data?.length&&!assessment.question_paper_path){await submitActiveExam("time_expired");return;}
  window.SmartschoolAssistant?.hide();
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
  overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="examProctorVideo" class="exam-proctor-consent"></div><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
@@ -2208,6 +2214,7 @@ async function openSecureExam(assessment,existingAttempt){
   catch (error) { alert("Live exam camera could not start: " + (error.message || error)); overlay.remove(); activeExamAttempt=null; stopExamGuards(); return; }
  }
  const questionHost=overlay.querySelector("#secureExamQuestions");
+ if(assessment.question_paper_path){const signed=await sb.storage.from("exam-papers").createSignedUrl(assessment.question_paper_path,3600);if(signed.error){alert("The original question paper could not be opened: "+signed.error.message);await submitActiveExam("paper_load_error");return;}try{await renderImmutableQuestionPaper(questionHost,signed.data.signedUrl,assessment.question_paper_mime_type||"application/pdf",activeExamAnswers);}catch(error){alert(error.message||"Could not display the question paper.");await submitActiveExam("paper_load_error");return;}questionHost.querySelectorAll("[data-paper-answer]").forEach(input=>input.addEventListener("input",()=>{activeExamAnswers[input.dataset.paperAnswer]=input.value;queueExamSave();}));}else{
  questionHost.innerHTML=loaded.data.map((q,index)=>{
   const options=Array.isArray(q.options)?q.options:[];
   const optionHtml=options.map((o,i)=>{
@@ -2217,6 +2224,7 @@ async function openSecureExam(assessment,existingAttempt){
   }).join("");
   return '<article class="secure-exam-question"><div><b>Question '+(index+1)+'</b><span>'+escapeHTML(q.marks)+' mark(s)</span></div><p>'+escapeHTML(q.prompt)+'</p><div class="secure-exam-options">'+(optionHtml||'<label>Answer<input type="text" data-exam-answer="'+q.id+'" value="'+escapeHTML(activeExamAnswers[q.id]||"")+'"></label>')+'</div></article>';
  }).join("");
+ }
  questionHost.querySelectorAll('input[type="radio"]').forEach(input=>input.addEventListener("change",()=>{
   const id=input.name.slice(5);activeExamAnswers[id]=input.value;queueExamSave();
  }));
@@ -2260,7 +2268,7 @@ async function renderExaminationsPage(){
  contentPage.innerHTML='<div class="page-header"><div><h2>Examinations & Tests</h2><p>Timed assessments with automatic saving and submission.</p></div></div><div id="examWorkspace"><div class="panel">Loading examinations…</div></div>';
  const host=document.getElementById("examWorkspace");
  try{
-  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,proctoring_enabled,proctor_room_name,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
+  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,proctoring_enabled,proctor_room_name,question_paper_path,question_paper_mime_type,question_paper_file_name,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
   if(result.error)throw result.error;
   const rows=(result.data||[]).filter(r=>currentUser.role==="admin" || (currentUser.role==="class_teacher" ? assignedClassIds().has(r.class_id) : currentUser.role==="teacher" ? teacherCanAccessPair(r.class_id,r.subject_id) : true));let attempts=[];
   if(!isStaff&&rows.length){
@@ -2280,7 +2288,7 @@ async function renderExaminationsPage(){
   if(isStaff){
    const [classRows,subjectRows]=await Promise.all([sb.from("classes").select("id,name").order("name"),sb.from("subjects").select("id,name").order("name")]);
    if(classRows.error||subjectRows.error)throw classRows.error||subjectRows.error;
-   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.filter(c=>currentUser.role==="admin"||assignedClassIds().has(c.id)).map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.filter(s=>currentUser.role==="admin"||currentUser.role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><label>Questions (JSON array)<textarea name="questions" rows="8" required placeholder=\'[{"prompt":"What is 2 + 2?","options":["3","4","5"],"correct_answer":"4","marks":1}]\'></textarea></label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><label class="exam-publish-choice"><input type="checkbox" name="proctoring_enabled"> Enable live webcam proctoring (camera consent required; microphone optional)</label><button type="submit" class="primary-button">Create examination</button></form>';
+   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.filter(c=>currentUser.role==="admin"||assignedClassIds().has(c.id)).map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.filter(s=>currentUser.role==="admin"||currentUser.role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><div class="exam-paper-upload"><h4>Question paper (recommended)</h4><p>Upload a PDF or a clear image. Students see the original locked, with a separate blue answer layer.</p><label>Upload question paper<input type="file" name="question_paper" accept="application/pdf,image/png,image/jpeg,image/webp"></label><small>PDF, PNG, JPG or WEBP · maximum 20 MB</small></div><details class="exam-manual-questions"><summary>Or enter interactive questions manually</summary><label>Questions (JSON array)<textarea name="questions" rows="7" placeholder="Enter JSON question array here"></textarea></label></details><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><label class="exam-publish-choice"><input type="checkbox" name="proctoring_enabled"> Enable live webcam proctoring (camera consent required; microphone optional)</label><button type="submit" class="primary-button">Create examination</button></form>';
   }
   host.innerHTML=staffForm+'<div class="learning-grid">'+(cards||'<div class="panel"><h3>No examinations available</h3><p>Published examinations will appear here.</p></div>')+'</div>';
   if (isStaff && window.SmartschoolExamProctor) await window.SmartschoolExamProctor.renderDashboard(host, rows);
@@ -2291,9 +2299,10 @@ async function renderExaminationsPage(){
   if(form)form.addEventListener("submit",async event=>{
    event.preventDefault();const button=form.querySelector("button[type=submit]");button.disabled=true;
    try{
-    const v=Object.fromEntries(new FormData(form).entries()),questions=JSON.parse(v.questions);
+    const v=Object.fromEntries(new FormData(form).entries()),paperFile=form.elements.question_paper.files[0],rawQuestions=String(v.questions||"").trim();let questions=[];if(rawQuestions){try{questions=JSON.parse(rawQuestions);}catch(_){throw new Error("Manual questions must be a valid JSON array.");}}
     if(!teacherCanAccessPair(v.class_id,v.subject_id))throw new Error("You can only create an examination for a class and subject assigned to your account.");
-    if(!Array.isArray(questions)||!questions.length)throw new Error("Add at least one question.");
+    if(paperFile&&(paperFile.size>20*1024*1024||!["application/pdf","image/png","image/jpeg","image/webp"].includes(paperFile.type)))throw new Error("Upload a PDF, PNG, JPG or WEBP file no larger than 20 MB.");
+    if((!Array.isArray(questions)||!questions.length)&&!paperFile)throw new Error("Upload a question paper or enter at least one question.");
     questions.forEach((q,i)=>{
      if(!q.prompt||!Array.isArray(q.options)||!q.options.length||!q.correct_answer)throw new Error("Question "+(i+1)+" needs a prompt, options and correct_answer.");
      const opts=q.options.map(o=>typeof o==="string"?o:String(o.value??o.label??o.text??""));
@@ -2301,8 +2310,8 @@ async function renderExaminationsPage(){
     });
     const created=await sb.from("assessments").insert({class_id:v.class_id,subject_id:v.subject_id,kind:"exam",title:v.title.trim(),starts_at:new Date(v.starts_at).toISOString(),duration_minutes:Number(v.duration_minutes),is_published:form.elements.is_published.checked,proctoring_enabled:form.elements.proctoring_enabled.checked,created_by:currentUser.id}).select("id").single();
     if(created.error)throw created.error;
-    const inserted=await sb.from("questions").insert(questions.map((q,i)=>({assessment_id:created.data.id,position:i+1,prompt:q.prompt,options:q.options,correct_answer:String(q.correct_answer),marks:Number(q.marks||1)})));
-    if(inserted.error){await sb.from("assessments").delete().eq("id",created.data.id);throw inserted.error;}
+    if(paperFile){const safeName=paperFile.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-120)||"question-paper",objectPath=currentUser.id+"/"+created.data.id+"/"+safeName;const uploaded=await sb.storage.from("exam-papers").upload(objectPath,paperFile,{contentType:paperFile.type,upsert:false});if(uploaded.error){await sb.from("assessments").delete().eq("id",created.data.id);throw uploaded.error;}const saved=await sb.from("assessments").update({question_paper_path:objectPath,question_paper_mime_type:paperFile.type,question_paper_file_name:paperFile.name}).eq("id",created.data.id);if(saved.error){await sb.storage.from("exam-papers").remove([objectPath]);await sb.from("assessments").delete().eq("id",created.data.id);throw saved.error;}}
+    if(questions.length){const inserted=await sb.from("questions").insert(questions.map((q,i)=>({assessment_id:created.data.id,position:i+1,prompt:q.prompt,options:q.options,correct_answer:String(q.correct_answer),marks:Number(q.marks||1)})));if(inserted.error){await sb.from("assessments").delete().eq("id",created.data.id);throw inserted.error;}}
     alert("Examination created successfully.");await renderExaminationsPage();
    }catch(error){alert(error.message||String(error));button.disabled=false;}
   });
