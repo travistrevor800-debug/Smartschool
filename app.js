@@ -2271,6 +2271,7 @@ async function renderExaminationsPage(){
    const attempt=attempts.find(a=>a.assessment_id===row.id),now=Date.now(),start=new Date(row.starts_at).getTime(),end=start+Number(row.duration_minutes)*60000;
    const state=attempt?.submitted_at?"Submitted":attempt?"In progress":now<start?"Scheduled":now>end?"Closed":"Available";
    return '<article class="learning-card"><span class="learning-tag">'+escapeHTML(row.subjects?.name||"Subject")+'</span><h3>'+escapeHTML(row.title)+'</h3><p><b>Class:</b> '+escapeHTML(row.classes?.name||"Class")+'</p><p><b>Starts:</b> '+escapeHTML(examTimeLabel(row.starts_at))+'</p><p><b>Duration:</b> '+escapeHTML(row.duration_minutes)+' minutes</p><span class="status-pill '+(["Available","In progress"].includes(state)?"status-live":"status-draft")+'">'+state+'</span>'+
+    (isStaff?'<button type="button" class="secondary-button" data-toggle-proctor="'+row.id+'">'+(row.proctoring_enabled?"Disable live camera monitoring":"Enable live camera monitoring")+"</button>":"")+
     (!isStaff&&row.is_published&&!attempt&&state==="Available"?'<button type="button" class="primary-button" data-begin-exam="'+row.id+'">Start examination</button>':"")+
     (!isStaff&&attempt&&!attempt.submitted_at?'<button type="button" class="primary-button" data-resume-exam="'+row.id+'">Resume examination</button>':"")+
     (attempt?.submitted_at?'<p><b>Score:</b> '+escapeHTML(attempt.score??"Pending")+(attempt.auto_submitted?" · Automatically submitted":"")+'</p>':"")+'</article>';
@@ -2285,6 +2286,7 @@ async function renderExaminationsPage(){
   if (isStaff && window.SmartschoolExamProctor) await window.SmartschoolExamProctor.renderDashboard(host, rows);
   host.querySelectorAll("[data-begin-exam]").forEach(b=>b.addEventListener("click",()=>void openSecureExam(rows.find(r=>r.id===b.dataset.beginExam),null)));
   host.querySelectorAll("[data-resume-exam]").forEach(b=>b.addEventListener("click",()=>void openSecureExam(rows.find(r=>r.id===b.dataset.resumeExam),attempts.find(a=>a.assessment_id===b.dataset.resumeExam))));
+  host.querySelectorAll("[data-toggle-proctor]").forEach(button=>button.addEventListener("click",async()=>{const exam=rows.find(r=>r.id===button.dataset.toggleProctor);if(!exam)return;const enabled=!exam.proctoring_enabled;if(!confirm((enabled?"Enable":"Disable")+" live camera monitoring for "+exam.title+"? "+(enabled?"Students must consent to camera sharing before starting or resuming.":"New students will not be asked to share their camera.")))return;button.disabled=true;const {error}=await sb.from("assessments").update({proctoring_enabled:enabled}).eq("id",exam.id);if(error){alert("Could not update monitoring: "+error.message);button.disabled=false;return;}await renderExaminationsPage();}));
   const form=host.querySelector("#createSecureExam");
   if(form)form.addEventListener("submit",async event=>{
    event.preventDefault();const button=form.querySelector("button[type=submit]");button.disabled=true;
