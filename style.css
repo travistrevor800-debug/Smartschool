@@ -868,3 +868,28 @@ tbody tr:hover { background: #f8f9fc; }
 
 /* Immutable uploaded exam paper with a separate blue-ink answer layer */
 .exam-paper-upload{border:1px dashed #8ea4c7;border-radius:10px;padding:14px;background:#f5f8ff;display:grid;gap:8px}.exam-paper-upload h4{margin:0;color:var(--navy)}.exam-paper-upload p,.exam-paper-upload small{margin:0;color:var(--muted)}.exam-paper-upload input[type=file]{display:block;width:100%;padding:10px;background:#fff;border:1px solid var(--line);border-radius:8px}.exam-manual-questions{border:1px solid var(--line);border-radius:8px;padding:12px}.exam-manual-questions summary{font-weight:700;cursor:pointer}.paper-workspace{display:grid;gap:16px}.paper-locked-banner{position:sticky;top:0;z-index:4;padding:10px 14px;border:1px solid #b7c8e3;border-radius:9px;background:#edf4ff;color:#173d73;font-weight:800}.paper-locked-banner span{display:block;font-size:.82rem;font-weight:500;margin-top:3px}.paper-page{position:relative;max-width:980px;margin:0 auto;width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 3px 14px #172b4d12;overflow:hidden;padding-bottom:0}.paper-original{display:block;width:100%;height:auto;max-width:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}.paper-answer-label{position:absolute;z-index:3;left:3%;right:3%;bottom:164px;padding:6px 10px;color:#0756c5;background:rgba(239,246,255,.88);font-weight:800;font-size:.88rem}.paper-answer-layer{display:block;position:absolute;z-index:2;left:3%;bottom:12px;width:94%;height:145px;min-height:100px;margin:0;padding:12px 14px;border:1px dashed #4b8bd8;border-radius:6px;background:rgba(244,248,255,.88);color:#0756c5;font:500 1rem/1.65 "Segoe UI",sans-serif;resize:vertical;caret-color:#0756c5}.paper-answer-layer::placeholder{color:#6896cc}@media(max-width:640px){.paper-page{border-radius:4px}.paper-answer-layer{height:125px;min-height:90px;font-size:16px}.paper-answer-label{bottom:140px}.paper-locked-banner{font-size:.9rem}}
+
+
+/* Immersive full-screen question paper viewer */
+.paper-expand-button{position:absolute;z-index:5;top:10px;right:10px;padding:9px 12px;border:1px solid #b7c8e3;border-radius:8px;background:#14284b;color:#fff;font-weight:800;box-shadow:0 2px 8px #0002;cursor:pointer;touch-action:manipulation}
+.paper-page>.paper-original{cursor:zoom-in}
+.paper-fullscreen-viewer{position:fixed;inset:0;z-index:1000000;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,34vw);grid-template-rows:56px minmax(0,1fr);gap:0;background:#101a2c;color:#fff;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.paper-fullscreen-header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:#14284b;border-bottom:1px solid #ffffff24}
+.paper-fullscreen-header strong{font-size:.95rem}
+.paper-fullscreen-close{border:1px solid #ffffff65;border-radius:8px;padding:8px 13px;background:#fff;color:#14284b;font-weight:800;cursor:pointer}
+.paper-fullscreen-document{min-width:0;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:14px;background:#26354b;overscroll-behavior:contain}
+.paper-fullscreen-original{display:block;width:auto;height:auto;max-width:100%;object-fit:contain;background:#fff;box-shadow:0 5px 24px #0005;user-select:none;-webkit-user-drag:none}
+.paper-fullscreen-answer{min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px;background:#f5f8ff;color:#173d73;border-left:1px solid #cbd5e1}
+.paper-fullscreen-answer label{font-weight:900}
+.paper-fullscreen-answer textarea{flex:1;min-height:180px;width:100%;resize:none;border:2px solid #4b8bd8;border-radius:10px;padding:14px;background:#fff;color:#0756c5;font:500 1rem/1.6 "Segoe UI",sans-serif;caret-color:#0756c5}
+.paper-fullscreen-answer textarea::placeholder{color:#6896cc}
+@media(max-width:700px){
+ .paper-fullscreen-viewer{grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) minmax(190px,32dvh)}
+ .paper-fullscreen-header{grid-column:1}
+ .paper-fullscreen-header strong{font-size:.82rem}
+ .paper-fullscreen-document{padding:8px;align-items:flex-start}
+ .paper-fullscreen-original{width:100%;height:auto}
+ .paper-fullscreen-answer{padding:10px 12px;border-left:0;border-top:1px solid #cbd5e1;gap:6px}
+ .paper-fullscreen-answer textarea{min-height:0;font-size:16px;padding:10px}
+ .paper-expand-button{top:8px;right:8px;font-size:.82rem}
+}
