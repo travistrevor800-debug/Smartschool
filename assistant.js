@@ -341,7 +341,55 @@
     });
   }
 
-  bubble.addEventListener("click", toggle);
+  let assistantDrag = null;
+  let suppressAssistantClick = false;
+  const assistantPositionKey = "smartschool-assistant-position-v1";
+  function clampAssistantPosition(left, top) {
+    const rect = bubble.getBoundingClientRect();
+    return { left: Math.max(8, Math.min(window.innerWidth - rect.width - 8, left)), top: Math.max(8, Math.min(window.innerHeight - rect.height - 8, top)) };
+  }
+  function applyAssistantPosition(left, top, persist) {
+    const point = clampAssistantPosition(left, top);
+    bubble.style.left = point.left + "px"; bubble.style.top = point.top + "px";
+    bubble.style.right = "auto"; bubble.style.bottom = "auto";
+    if (persist) { try { localStorage.setItem(assistantPositionKey, JSON.stringify(point)); } catch (_) {} }
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(assistantPositionKey) || "null");
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) applyAssistantPosition(saved.left, saved.top, false);
+  } catch (_) {}
+  bubble.title = "Drag to move · Tap to open";
+  bubble.addEventListener("pointerdown", event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    const rect = bubble.getBoundingClientRect();
+    assistantDrag = { pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, left:rect.left, top:rect.top, moved:false };
+    bubble.setPointerCapture?.(event.pointerId);
+  });
+  bubble.addEventListener("pointermove", event => {
+    if (!assistantDrag || assistantDrag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - assistantDrag.startX, dy = event.clientY - assistantDrag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 6) assistantDrag.moved = true;
+    if (assistantDrag.moved) { suppressAssistantClick = true; applyAssistantPosition(assistantDrag.left + dx, assistantDrag.top + dy, false); }
+  });
+  function finishAssistantDrag(event) {
+    if (!assistantDrag || (event && assistantDrag.pointerId !== event.pointerId)) return;
+    if (assistantDrag.moved) { const rect = bubble.getBoundingClientRect(); applyAssistantPosition(rect.left, rect.top, true); }
+    assistantDrag = null;
+  }
+  bubble.addEventListener("pointerup", finishAssistantDrag);
+  bubble.addEventListener("pointercancel", finishAssistantDrag);
+  bubble.addEventListener("dblclick", event => {
+    event.preventDefault(); bubble.style.left = ""; bubble.style.top = "";
+    bubble.style.right = "20px"; bubble.style.bottom = "20px";
+    try { localStorage.removeItem(assistantPositionKey); } catch (_) {}
+  });
+  window.addEventListener("resize", () => {
+    if (bubble.style.left && bubble.style.top) { const rect = bubble.getBoundingClientRect(); applyAssistantPosition(rect.left, rect.top, true); }
+  });
+  bubble.addEventListener("click", event => {
+    if (suppressAssistantClick) { suppressAssistantClick = false; event.preventDefault(); return; }
+    toggle();
+  });
   close.addEventListener("click", closePanel);
   accountButton.addEventListener("click", openAccountTools);
   fileInput.addEventListener("change", () => {
