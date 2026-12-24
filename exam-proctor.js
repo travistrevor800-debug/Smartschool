@@ -69,7 +69,7 @@
     });
     studentApi.addEventListener("videoConferenceJoined", () => {
       const status = mount.querySelector(".exam-proctor-status");
-      if (status) status.textContent = "Camera connected · Invigilator room joined";
+      if (status) status.textContent = "Proctor session connected · Invigilator room joined";
     });
     studentApi.addEventListener("cameraError", () => {
       const status = mount.querySelector(".exam-proctor-status");
@@ -154,7 +154,7 @@
           const events = a.integrity_events || [];
           const lastEvent = events.slice().sort((x,y)=>new Date(y.occurred_at)-new Date(x.occurred_at))[0];
           const online = !a.submitted_at && a.proctor_last_seen_at && Date.now()-new Date(a.proctor_last_seen_at).getTime()<45000;
-          const state = a.submitted_at ? "Submitted" : online ? "Camera connected" : consent?.camera_consented ? "Offline / reconnecting" : "Consent pending";
+          const state = a.submitted_at ? "Submitted" : online ? "Proctor session online" : consent?.camera_consented ? "Offline / reconnecting" : "Consent pending";
           return '<div class="exam-proctor-student"><div><b>'+esc(student?.full_name||"Student")+'</b><small>'+esc(student?.admission_no||"")+'</small></div><span class="exam-proctor-state '+(online?"online":a.submitted_at?"submitted":"pending")+'">'+state+'</span><small>Mic: '+(consent?.microphone_consented?"Allowed (starts muted)":"Not allowed")+'</small><small>'+events.length+' integrity event(s)'+(lastEvent?" · Last: "+esc(lastEvent.event_type.replaceAll("_"," ")):"")+'</small></div>';
         }).join("");
         const firstAttempt = active[0] || attempts[0];
