@@ -129,7 +129,69 @@
       overlay.querySelector(".live-classroom-meta").textContent = lesson.className + " • " + lesson.subject;
       document.body.appendChild(overlay);
       const container = overlay.querySelector(".smartschool-jitsi-frame");
+      const roster = document.createElement("aside");
+      roster.className = "smartschool-live-roster";
+      roster.innerHTML = '<div class="smartschool-live-roster-heading"><strong>In this classroom</strong><span class="smartschool-live-roster-count">1</span></div><div class="smartschool-live-roster-list"><div class="smartschool-live-roster-empty">Waiting for students to join…</div></div>';
+      container.insertAdjacentElement("afterend", roster);
+      const rosterList = roster.querySelector(".smartschool-live-roster-list");
+      const rosterCount = roster.querySelector(".smartschool-live-roster-count");
+      const participants = new Map();
+      const renderRoster = () => {
+        const rows = Array.from(participants.values());
+        rosterCount.textContent = String(rows.length + 1);
+        rosterList.replaceChildren();
+        if (!rows.length) {
+          const empty = document.createElement("div");
+          empty.className = "smartschool-live-roster-empty";
+          empty.textContent = "You are live. Students will appear here as they join.";
+          rosterList.appendChild(empty);
+          return;
+        }
+        rows.forEach(person => {
+          const item = document.createElement("div");
+          item.className = "smartschool-live-roster-person";
+          const avatar = document.createElement("span");
+          avatar.className = "smartschool-live-roster-avatar";
+          avatar.textContent = (person.displayName || "S").trim().charAt(0).toUpperCase();
+          const name = document.createElement("span");
+          name.className = "smartschool-live-roster-name";
+          name.textContent = person.displayName || "Student";
+          const state = document.createElement("small");
+          state.textContent = "Connected";
+          item.append(avatar, name, state);
+          rosterList.appendChild(item);
+        });
+      };
+      const syncParticipants = async () => {
+        try {
+          const people = await teacherApi.getParticipantsInfo();
+          if (Array.isArray(people)) {
+            participants.clear();
+            people.forEach(person => {
+              if (person && person.id) participants.set(person.id, person);
+            });
+            renderRoster();
+          }
+        } catch (_) {}
+      };
       teacherApi = await makeMeeting(container, roomName, false);
+      teacherApi.addEventListener("videoConferenceJoined", () => {
+        try { teacherApi.executeCommand("setTileView", true); } catch (_) {}
+        syncParticipants();
+      });
+      teacherApi.addEventListener("participantJoined", person => {
+        if (person && person.id) participants.set(person.id, person);
+        renderRoster();
+        try { teacherApi.executeCommand("setTileView", true); } catch (_) {}
+      });
+      teacherApi.addEventListener("participantLeft", person => {
+        if (person && person.id) participants.delete(person.id);
+        renderRoster();
+      });
+      teacherApi.addEventListener("videoConferenceLeft", () => {
+        participants.clear();
+        renderRoster();
+      });
       const endButton = overlay.querySelector(".live-classroom-end");
       endButton.addEventListener("click", endTeacherClassroom);
       const endAt = Date.now() + Math.max(1, Number(lesson.durationMinutes) || 30) * 60000;
@@ -243,6 +305,16 @@
   style.textContent = `
     .smartschool-jitsi-frame{width:100%;height:min(62vh,620px);min-height:340px;background:#101828;border-radius:12px;overflow:hidden;margin:14px 0}
     .smartschool-jitsi-frame iframe{border:0!important}
+    .smartschool-live-roster{flex:0 0 auto;max-height:150px;overflow:auto;border:1px solid #dbe3ef;border-radius:10px;padding:10px 12px;background:#f8fafc;color:#172b4d}
+    .smartschool-live-roster-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:.9rem}
+    .smartschool-live-roster-count{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:20px;background:#dbeafe;color:#1d4ed8;font-weight:800}
+    .smartschool-live-roster-list{display:flex;flex-wrap:wrap;gap:8px}
+    .smartschool-live-roster-empty{font-size:.82rem;color:#64748b;padding:4px 0}
+    .smartschool-live-roster-person{display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:8px;background:#fff;border:1px solid #e2e8f0;min-width:0}
+    .smartschool-live-roster-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#dbeafe;color:#1e40af;font-weight:800;flex:0 0 auto}
+    .smartschool-live-roster-name{font-size:.82rem;font-weight:700;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .smartschool-live-roster-person small{font-size:.68rem;color:#15803d;margin-left:3px}
+    @media(max-width:600px){.smartschool-live-roster{max-height:112px;padding:7px}.smartschool-live-roster-person{padding:4px 6px}.smartschool-live-roster-name{max-width:105px}}
     /* Make the lesson video classroom occupy the entire Smartschool viewport. */
     .smartschool-live-overlay{padding:0!important;place-items:stretch!important;background:#050b16!important}
     .smartschool-live-overlay .smartschool-live-panel{width:100vw!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;min-height:100dvh!important;border-radius:0!important;padding:12px!important;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
