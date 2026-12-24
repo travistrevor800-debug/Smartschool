@@ -2151,6 +2151,7 @@ async function submitActiveExam(reason){
   if(!examSubmitRetryTimer)examSubmitRetryTimer=setTimeout(()=>{examSubmitRetryTimer=null;void submitActiveExam(reason||"manual");},3000);
   return;
  }
+ window.SmartschoolExamProctor?.stopStudent();
  closeExamWorkspace(reason==="manual"?"Your examination has been submitted.":reason==="time_expired"?"Time is up. Your examination was submitted automatically.":reason==="fullscreen_exit"?"Exiting full-screen mode submitted your examination automatically.":"Leaving the examination tab or page submitted your answers automatically.");
  if(document.querySelector(".nav-item.active")?.dataset.page==="examinations")void renderExaminationsPage();
 }
@@ -2173,6 +2174,8 @@ async function recordExamIntegrityEvent(eventType){
 }
 async function openSecureExam(assessment,existingAttempt){
  if(currentUser?.role!=="student")return;
+ const proctorConsent = assessment.proctoring_enabled ? await window.SmartschoolExamProctor?.requestConsent() : null;
+ if (assessment.proctoring_enabled && !proctorConsent) return;
  examFullscreenExitPending=false;
  if(document.documentElement.requestFullscreen){
   examFullscreenEnforced=true;
@@ -2198,8 +2201,12 @@ async function openSecureExam(assessment,existingAttempt){
  if(!loaded.data?.length){await submitActiveExam("time_expired");return;}
  window.SmartschoolAssistant?.hide();
  const overlay=document.createElement("div");overlay.id="secureExamOverlay";overlay.className="secure-exam-overlay";
- overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
+ overlay.innerHTML='<section class="secure-exam-panel" role="dialog" aria-modal="true"><header class="secure-exam-header"><div><span>OFFICIAL ASSESSMENT</span><h2>'+escapeHTML(assessment.title)+'</h2><small>'+escapeHTML(assessment.subjects?.name||"School examination")+' · '+escapeHTML(assessment.classes?.name||"")+'</small></div><div class="secure-exam-clock" id="secureExamClock">--:--</div></header><p class="secure-exam-rules">Your answers save automatically. Leaving this tab, switching apps, exiting full-screen mode, or navigating away submits the examination. Copying, pasting, right-clicking and common browser shortcuts are disabled. Examination integrity events are recorded. The school assistant is disabled.</p><div id="examProctorVideo" class="exam-proctor-consent"></div><div id="secureExamQuestions" class="secure-exam-questions"></div><footer class="secure-exam-footer"><span id="secureExamStatus" aria-live="polite">Preparing secure examination…</span><button type="button" id="secureExamSubmit" class="primary-button">Submit examination</button></footer></section>';
  document.body.appendChild(overlay);
+ if (assessment.proctoring_enabled) {
+  try { await window.SmartschoolExamProctor.startStudent(attempt.id, proctorConsent, overlay.querySelector("#examProctorVideo")); }
+  catch (error) { alert("Live exam camera could not start: " + (error.message || error)); overlay.remove(); activeExamAttempt=null; stopExamGuards(); return; }
+ }
  const questionHost=overlay.querySelector("#secureExamQuestions");
  questionHost.innerHTML=loaded.data.map((q,index)=>{
   const options=Array.isArray(q.options)?q.options:[];
@@ -2253,7 +2260,7 @@ async function renderExaminationsPage(){
  contentPage.innerHTML='<div class="page-header"><div><h2>Examinations & Tests</h2><p>Timed assessments with automatic saving and submission.</p></div></div><div id="examWorkspace"><div class="panel">Loading examinations…</div></div>';
  const host=document.getElementById("examWorkspace");
  try{
-  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
+  const result=await sb.from("assessments").select("id,title,kind,starts_at,duration_minutes,is_published,proctoring_enabled,proctor_room_name,class_id,subject_id,classes(name),subjects(name)").in("kind",["exam","test","cat"]).order("starts_at",{ascending:true});
   if(result.error)throw result.error;
   const rows=(result.data||[]).filter(r=>currentUser.role==="admin" || (currentUser.role==="class_teacher" ? assignedClassIds().has(r.class_id) : currentUser.role==="teacher" ? teacherCanAccessPair(r.class_id,r.subject_id) : true));let attempts=[];
   if(!isStaff&&rows.length){
@@ -2272,9 +2279,10 @@ async function renderExaminationsPage(){
   if(isStaff){
    const [classRows,subjectRows]=await Promise.all([sb.from("classes").select("id,name").order("name"),sb.from("subjects").select("id,name").order("name")]);
    if(classRows.error||subjectRows.error)throw classRows.error||subjectRows.error;
-   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.filter(c=>currentUser.role==="admin"||assignedClassIds().has(c.id)).map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.filter(s=>currentUser.role==="admin"||currentUser.role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><label>Questions (JSON array)<textarea name="questions" rows="8" required placeholder=\'[{"prompt":"What is 2 + 2?","options":["3","4","5"],"correct_answer":"4","marks":1}]\'></textarea></label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><button type="submit" class="primary-button">Create examination</button></form>';
+   staffForm='<form id="createSecureExam" class="panel entry-form exam-create-form"><h3>➕ Create an examination</h3><input name="title" maxlength="140" placeholder="Examination title" required><div class="smart-assignment-fields"><select name="class_id" required><option value="">Choose class</option>'+classRows.data.filter(c=>currentUser.role==="admin"||assignedClassIds().has(c.id)).map(c=>'<option value="'+c.id+'">'+escapeHTML(c.name)+'</option>').join("")+'</select><select name="subject_id" required><option value="">Choose subject</option>'+subjectRows.data.filter(s=>currentUser.role==="admin"||currentUser.role==="class_teacher"||teachingAssignments.some(a=>a.teacher_id===currentUser.id&&a.subject_id===s.id)).map(s=>'<option value="'+s.id+'">'+escapeHTML(s.name)+'</option>').join("")+'</select><label>Start date and time<input type="datetime-local" name="starts_at" required></label><label>Duration in minutes<input type="number" name="duration_minutes" min="1" max="600" value="60" required></label></div><label>Questions (JSON array)<textarea name="questions" rows="8" required placeholder=\'[{"prompt":"What is 2 + 2?","options":["3","4","5"],"correct_answer":"4","marks":1}]\'></textarea></label><label class="exam-publish-choice"><input type="checkbox" name="is_published" checked> Publish when saved</label><label class="exam-publish-choice"><input type="checkbox" name="proctoring_enabled"> Enable live webcam proctoring (camera consent required; microphone optional)</label><button type="submit" class="primary-button">Create examination</button></form>';
   }
   host.innerHTML=staffForm+'<div class="learning-grid">'+(cards||'<div class="panel"><h3>No examinations available</h3><p>Published examinations will appear here.</p></div>')+'</div>';
+  if (isStaff && window.SmartschoolExamProctor) await window.SmartschoolExamProctor.renderDashboard(host, rows);
   host.querySelectorAll("[data-begin-exam]").forEach(b=>b.addEventListener("click",()=>void openSecureExam(rows.find(r=>r.id===b.dataset.beginExam),null)));
   host.querySelectorAll("[data-resume-exam]").forEach(b=>b.addEventListener("click",()=>void openSecureExam(rows.find(r=>r.id===b.dataset.resumeExam),attempts.find(a=>a.assessment_id===b.dataset.resumeExam))));
   const form=host.querySelector("#createSecureExam");
@@ -2289,7 +2297,7 @@ async function renderExaminationsPage(){
      const opts=q.options.map(o=>typeof o==="string"?o:String(o.value??o.label??o.text??""));
      if(!opts.includes(String(q.correct_answer)))throw new Error("Question "+(i+1)+" correct_answer must exactly match an option.");
     });
-    const created=await sb.from("assessments").insert({class_id:v.class_id,subject_id:v.subject_id,kind:"exam",title:v.title.trim(),starts_at:new Date(v.starts_at).toISOString(),duration_minutes:Number(v.duration_minutes),is_published:form.elements.is_published.checked,created_by:currentUser.id}).select("id").single();
+    const created=await sb.from("assessments").insert({class_id:v.class_id,subject_id:v.subject_id,kind:"exam",title:v.title.trim(),starts_at:new Date(v.starts_at).toISOString(),duration_minutes:Number(v.duration_minutes),is_published:form.elements.is_published.checked,proctoring_enabled:form.elements.proctoring_enabled.checked,created_by:currentUser.id}).select("id").single();
     if(created.error)throw created.error;
     const inserted=await sb.from("questions").insert(questions.map((q,i)=>({assessment_id:created.data.id,position:i+1,prompt:q.prompt,options:q.options,correct_answer:String(q.correct_answer),marks:Number(q.marks||1)})));
     if(inserted.error){await sb.from("assessments").delete().eq("id",created.data.id);throw inserted.error;}
