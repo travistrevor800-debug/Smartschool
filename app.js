@@ -2214,7 +2214,7 @@ async function openSecureExam(assessment,existingAttempt){
   catch (error) { alert("Live exam camera could not start: " + (error.message || error)); overlay.remove(); activeExamAttempt=null; stopExamGuards(); return; }
  }
  const questionHost=overlay.querySelector("#secureExamQuestions");
- if(assessment.question_paper_path){const signed=await sb.storage.from("exam-papers").createSignedUrl(assessment.question_paper_path,3600);if(signed.error){alert("The original question paper could not be opened: "+signed.error.message);await submitActiveExam("paper_load_error");return;}try{await renderImmutableQuestionPaper(questionHost,signed.data.signedUrl,assessment.question_paper_mime_type||"application/pdf",activeExamAnswers);}catch(error){alert(error.message||"Could not display the question paper.");await submitActiveExam("paper_load_error");return;}questionHost.querySelectorAll("[data-paper-answer]").forEach(input=>input.addEventListener("input",()=>{activeExamAnswers[input.dataset.paperAnswer]=input.value;queueExamSave();}));}else{
+ if(assessment.question_paper_path){const signed=await sb.storage.from("exam-papers").createSignedUrl(assessment.question_paper_path,3600);if(signed.error){alert("The original question paper could not be opened: "+signed.error.message);closeExamWorkspace("The question paper could not be loaded. Reopen the examination to try again.");return;}try{await renderImmutableQuestionPaper(questionHost,signed.data.signedUrl,assessment.question_paper_mime_type||"application/pdf",activeExamAnswers);}catch(error){alert(error.message||"Could not display the question paper.");closeExamWorkspace("The question paper could not be loaded. Reopen the examination to try again.");return;}questionHost.querySelectorAll("[data-paper-answer]").forEach(input=>input.addEventListener("input",()=>{activeExamAnswers[input.dataset.paperAnswer]=input.value;queueExamSave();}));}else{
  questionHost.innerHTML=loaded.data.map((q,index)=>{
   const options=Array.isArray(q.options)?q.options:[];
   const optionHtml=options.map((o,i)=>{
@@ -2303,6 +2303,7 @@ async function renderExaminationsPage(){
     if(!teacherCanAccessPair(v.class_id,v.subject_id))throw new Error("You can only create an examination for a class and subject assigned to your account.");
     if(paperFile&&(paperFile.size>20*1024*1024||!["application/pdf","image/png","image/jpeg","image/webp"].includes(paperFile.type)))throw new Error("Upload a PDF, PNG, JPG or WEBP file no larger than 20 MB.");
     if((!Array.isArray(questions)||!questions.length)&&!paperFile)throw new Error("Upload a question paper or enter at least one question.");
+    if(paperFile&&questions.length)throw new Error("Use either an uploaded question paper or manual questions, not both in the same examination.");
     questions.forEach((q,i)=>{
      if(!q.prompt||!Array.isArray(q.options)||!q.options.length||!q.correct_answer)throw new Error("Question "+(i+1)+" needs a prompt, options and correct_answer.");
      const opts=q.options.map(o=>typeof o==="string"?o:String(o.value??o.label??o.text??""));
