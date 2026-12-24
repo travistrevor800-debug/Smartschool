@@ -2172,10 +2172,37 @@ async function recordExamIntegrityEvent(eventType){
  const {error}=await sb.rpc("record_exam_integrity_event",{p_attempt:activeExamAttempt.id,p_event_type:eventType});
  if(error)console.warn("Exam integrity event could not be recorded:",eventType,error);
 }
+async function openQuestionPaperFullscreen(originalPage,originalAnswer,pageIndex){
+ if(document.getElementById("paperFullscreenViewer"))return;
+ const viewer=document.createElement("div");viewer.id="paperFullscreenViewer";viewer.className="paper-fullscreen-viewer";viewer.setAttribute("role","dialog");viewer.setAttribute("aria-modal","true");viewer.setAttribute("aria-label","Expanded question paper");
+ const header=document.createElement("header");header.className="paper-fullscreen-header";
+ const heading=document.createElement("strong");heading.textContent="Question paper · Page "+(pageIndex+1)+" · Original is locked";
+ const close=document.createElement("button");close.type="button";close.className="paper-fullscreen-close";close.textContent="Close ✕";close.setAttribute("aria-label","Close expanded question paper");header.append(heading,close);
+ const documentPane=document.createElement("div");documentPane.className="paper-fullscreen-document";
+ let enlarged;if(originalPage instanceof HTMLCanvasElement){enlarged=document.createElement("img");enlarged.src=originalPage.toDataURL("image/png");}else{enlarged=originalPage.cloneNode(true);enlarged.src=originalPage.currentSrc||originalPage.src;}
+ enlarged.className="paper-fullscreen-original";enlarged.alt="Original question paper page "+(pageIndex+1)+" (read only)";enlarged.draggable=false;documentPane.appendChild(enlarged);
+ const answerPane=document.createElement("section");answerPane.className="paper-fullscreen-answer";
+ const answerTitle=document.createElement("label");answerTitle.textContent="Your answer · blue ink";answerTitle.htmlFor="paperFullscreenAnswer";
+ const answer=document.createElement("textarea");answer.id="paperFullscreenAnswer";answer.value=originalAnswer.value;answer.placeholder="Write your answer here. Your work saves automatically.";answer.setAttribute("aria-label","Your answer for page "+(pageIndex+1));
+ answer.addEventListener("input",()=>{originalAnswer.value=answer.value;originalAnswer.dispatchEvent(new Event("input",{bubbles:true}));});
+ answerPane.append(answerTitle,answer);viewer.append(header,documentPane,answerPane);document.body.appendChild(viewer);
+ const closeViewer=()=>{viewer.remove();document.removeEventListener("keydown",onKeyDown);originalAnswer.focus({preventScroll:true});};
+ const onKeyDown=e=>{if(e.key==="Escape")closeViewer();};
+ close.addEventListener("click",closeViewer);document.addEventListener("keydown",onKeyDown);answer.focus({preventScroll:true});
+}
 async function renderImmutableQuestionPaper(host,url,mimeType,answers){
  host.innerHTML='<div class="paper-workspace"><div class="paper-locked-banner">🔒 Original question paper · Read only <span>Answers are written in blue and saved separately.</span></div><div class="paper-pages" id="paperPages"></div></div>';
  const pages=host.querySelector("#paperPages");
- const addAnswerLayer=(page,index)=>{const wrap=document.createElement("section");wrap.className="paper-page";const label=document.createElement("label");label.className="paper-answer-label";label.textContent="Your answer · Page "+(index+1);const answer=document.createElement("textarea");answer.className="paper-answer-layer";answer.dataset.paperAnswer="paper_page_"+index;answer.placeholder="Write your answers for this page here…";answer.value=String(answers["paper_page_"+index]||"");wrap.append(page,label,answer);pages.appendChild(wrap);};
+ const addAnswerLayer=(page,index)=>{
+  page.classList.add("paper-original");
+  const wrap=document.createElement("section");wrap.className="paper-page";
+  const expand=document.createElement("button");expand.type="button";expand.className="paper-expand-button";expand.textContent="⛶ Expand paper";expand.setAttribute("aria-label","Open question paper page "+(index+1)+" full screen");
+  const label=document.createElement("label");label.className="paper-answer-label";label.textContent="Your answer · Page "+(index+1);
+  const answer=document.createElement("textarea");answer.className="paper-answer-layer";answer.dataset.paperAnswer="paper_page_"+index;answer.placeholder="Write your answers for this page here…";answer.value=String(answers["paper_page_"+index]||"");
+  const openViewer=()=>openQuestionPaperFullscreen(page,answer,index);
+  expand.addEventListener("click",openViewer);page.addEventListener("click",openViewer);
+  wrap.append(page,expand,label,answer);pages.appendChild(wrap);
+ };
  if(mimeType==="application/pdf"){if(!window.pdfjsLib)throw new Error("PDF reader could not load. Refresh the page and try again.");window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";const pdf=await window.pdfjsLib.getDocument({url}).promise;for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),base=page.getViewport({scale:1.35}),maxWidth=Math.min(960,Math.max(320,(host.clientWidth||window.innerWidth)-36)),scale=Math.min(1.35,maxWidth/base.width),viewport=page.getViewport({scale}),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.style.width="100%";canvas.style.height="auto";await page.render({canvasContext:ctx,viewport}).promise;addAnswerLayer(canvas,n-1);}}else{const image=document.createElement("img");image.alt="Original examination question paper (read only)";image.src=url;image.draggable=false;await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("The uploaded question paper image could not be displayed."));});addAnswerLayer(image,0);}
 }
 async function openSecureExam(assessment,existingAttempt){
