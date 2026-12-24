@@ -4,7 +4,7 @@ const SUPABASE_URL = "https://udidaucrhtyjqvjkjhxn.supabase.co";
 const SUPABASE_KEY = "sb_publishable_IKL78b0PnoM1yZ5zYWwPdQ_m_AlKGg3";
 
 function b64url(value) {
-  return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 module.exports = async function handler(req, res) {
