@@ -78,8 +78,14 @@
           type="password"
           id="password"
           placeholder="Enter password"
+          autocomplete="current-password"
           required
         >
+
+        <label for="rememberMe" class="remember-me">
+          <input type="checkbox" id="rememberMe">
+          Keep me signed in on this device
+        </label>
 
         <button type="submit" class="primary-button">
           Login
@@ -502,7 +508,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20261224-paper-fullscreen-1"></script>
+  <script src="app.js?v=20261225-cookie-session-1"></script>
   <script src="student-panel-upgrade.js"></script>
   <script src="admin-forms.js"></script>
   <script src="exam-proctor.js?v=20261224-live-exam-proctor-1"></script>
