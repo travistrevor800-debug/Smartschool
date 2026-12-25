@@ -45,9 +45,91 @@ const DEVELOPER_ACCOUNT_ID = "e3f62671-1e15-41a3-aa79-2d8539cacb25";
    Row Level Security in the database decides what each role sees.
    ========================================================= */
 
+// Supabase session storage uses first-party cookies so the login can
+// survive page reloads and (when Remember me is selected) browser restarts.
+// These cookies are JavaScript-readable because this is a browser-only SPA;
+// HttpOnly cookies require moving authenticated requests behind a server.
+const SMARTSCHOOL_AUTH_COOKIE = "smartschool_auth_v1";
+const SMARTSCHOOL_AUTH_CHUNK_SIZE = 3000;
+const SMARTSCHOOL_AUTH_MAX_CHUNKS = 12;
+const SMARTSCHOOL_COOKIE_MAX_AGE = 34560000; // 400 days
+const SMARTSCHOOL_REMEMBER_COOKIE = "smartschool_remember_v1";
+let rememberSession = document.cookie.split("; ").some(part =>
+  part === SMARTSCHOOL_REMEMBER_COOKIE + "=1"
+);
+
+function smartschoolCookieAttributes(persistent = rememberSession) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  const age = persistent ? "; Max-Age=" + SMARTSCHOOL_COOKIE_MAX_AGE : "";
+  return "Path=/; SameSite=Lax" + secure + age;
+}
+function readSmartschoolCookie(name) {
+  const prefix = name + "=";
+  const item = document.cookie.split("; ").find(part => part.startsWith(prefix));
+  return item ? item.slice(prefix.length) : null;
+}
+function writeSmartschoolCookie(name, value, persistent = rememberSession) {
+  document.cookie = name + "=" + value + "; " + smartschoolCookieAttributes(persistent);
+}
+function clearSmartschoolAuthChunks() {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  const attributes = "Path=/; Max-Age=0; SameSite=Lax" + secure;
+  for (let i = 0; i < SMARTSCHOOL_AUTH_MAX_CHUNKS; i++) {
+    document.cookie = SMARTSCHOOL_AUTH_COOKIE + "." + i + "=; " + attributes;
+  }
+  document.cookie = SMARTSCHOOL_AUTH_COOKIE + "_count=; " + attributes;
+}
+function setSmartschoolRememberPreference(remember) {
+  rememberSession = Boolean(remember);
+  writeSmartschoolCookie(
+    SMARTSCHOOL_REMEMBER_COOKIE,
+    rememberSession ? "1" : "0",
+    rememberSession
+  );
+}
+const smartschoolCookieStorage = {
+  getItem() {
+    const count = Number(readSmartschoolCookie(SMARTSCHOOL_AUTH_COOKIE + "_count"));
+    if (!Number.isInteger(count) || count < 1 || count > SMARTSCHOOL_AUTH_MAX_CHUNKS) return null;
+    let encoded = "";
+    for (let i = 0; i < count; i++) {
+      const chunk = readSmartschoolCookie(SMARTSCHOOL_AUTH_COOKIE + "." + i);
+      if (chunk === null) return null;
+      encoded += chunk;
+    }
+    try { return decodeURIComponent(encoded); } catch (_) { return null; }
+  },
+  setItem(_key, value) {
+    clearSmartschoolAuthChunks();
+    const encoded = encodeURIComponent(value);
+    const chunks = encoded.match(new RegExp(".{1," + SMARTSCHOOL_AUTH_CHUNK_SIZE + "}", "g")) || [""];
+    if (chunks.length > SMARTSCHOOL_AUTH_MAX_CHUNKS) {
+      throw new Error("The sign-in session is too large to store safely in browser cookies.");
+    }
+    chunks.forEach((chunk, index) => {
+      writeSmartschoolCookie(SMARTSCHOOL_AUTH_COOKIE + "." + index, chunk);
+    });
+    writeSmartschoolCookie(SMARTSCHOOL_AUTH_COOKIE + "_count", String(chunks.length));
+  },
+  removeItem() {
+    clearSmartschoolAuthChunks();
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = SMARTSCHOOL_REMEMBER_COOKIE + "=; Path=/; Max-Age=0; SameSite=Lax" + secure;
+    rememberSession = false;
+  }
+};
+
 const sb = window.supabase.createClient(
   window.SUPABASE_URL,
-  window.SUPABASE_PUBLISHABLE_KEY
+  window.SUPABASE_PUBLISHABLE_KEY,
+  {
+    auth: {
+      storage: smartschoolCookieStorage,
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
 );
 
 function toUiRole(dbRole){return dbRole||"student";}
@@ -778,6 +860,7 @@ loginForm.addEventListener("submit", async function(event) {
         ? parentAdmissionToEmail(loginIdentity)
         : loginIdentity.toLowerCase();
 
+    setSmartschoolRememberPreference(Boolean(document.getElementById("rememberMe")?.checked));
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error || !data.user) {
       alert("Invalid login ID or password.");
@@ -2959,4 +3042,57 @@ function initializeApp() {
 }
 
 
+
 initializeApp();
+
+function recoverLoginIdentity(user, role) {
+  const email = String(user?.email || "");
+  const match = email.match(/^(student|parent)\.([0-9a-f]+)@login\.smartschool\.invalid$/i);
+  if (!match || match[2].length % 2 !== 0) return email;
+  try {
+    const bytes = new Uint8Array(match[2].match(/.{2}/g).map(pair => parseInt(pair, 16)));
+    return new TextDecoder().decode(bytes);
+  } catch (_) {
+    return email;
+  }
+}
+
+async function restoreCookieSession() {
+  try {
+    const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+    if (sessionError || !sessionData?.session) return;
+
+    // getSession reads local cookie storage; getUser verifies the identity with Auth.
+    const { data: userData, error: userError } = await sb.auth.getUser();
+    if (userError || !userData?.user) {
+      console.warn("Smartschool could not verify the saved session.", userError);
+      return;
+    }
+
+    const user = userData.user;
+    const { data: profile, error: profileError } = await sb
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (profileError || !profile?.role) {
+      console.warn("Smartschool could not load the account role.", profileError);
+      return;
+    }
+
+    const role = toUiRole(profile.role);
+    const loginIdentity = recoverLoginIdentity(user, role);
+    if (user.app_metadata?.must_change_password === true) {
+      showFirstLoginPasswordChange(loginIdentity, role);
+      return;
+    }
+
+    await completeAuthenticatedLogin(user, loginIdentity, role);
+  } catch (error) {
+    // A temporary network failure should not erase a still-valid saved session.
+    console.warn("Automatic Smartschool sign-in could not complete.", error);
+  }
+}
+
+void restoreCookieSession();
