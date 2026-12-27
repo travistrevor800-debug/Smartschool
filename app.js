@@ -265,7 +265,7 @@ async function loadSchoolData(role) {
   if(catalogError) throw new Error("Could not load subject catalogue: "+catalogError.message);
   subjectCatalog=catalog||[];
 
-  students = stu.data.map(s => ({
+  students = (stu.data || []).map(s => ({
     id: s.id,
     classId: s.class_id,
     admission: s.admission_no,
@@ -296,7 +296,7 @@ async function loadSchoolData(role) {
   revisionMaterials = (materials.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,fileUrl:r.file_url||"",content:r.content||"",className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
   competitions = (contests.data || []).map(r => ({id:r.id,classId:r.class_id,subjectId:r.subject_id,title:r.title,startsAt:r.starts_at,duration:r.duration_minutes,published:!!r.is_published,className:r.classes?.name||"Class",subject:r.subjects?.name||"Subject"}));
 
-  assignments = asg.data.map(x => ({
+  assignments = (asg.data || []).map(x => ({
     title: x.title, classId:x.class_id, subjectId:x.subject_id,
     subject: x.subjects ? x.subjects.name : "",
     className: x.classes ? x.classes.name : "",
@@ -309,7 +309,7 @@ async function loadSchoolData(role) {
     date: x.created_at ? x.created_at.split("T")[0] : ""
   }));
 
-  const balances = new Map(bal.data.map(b => [b.student_id, b]));
+  const balances = new Map((bal.data || []).map(b => [b.student_id, b]));
   fees = students
     .filter(s => balances.has(s.id))
     .map(s => ({
@@ -322,19 +322,19 @@ async function loadSchoolData(role) {
 
   feeInvoices = (invoices.data || []).map(i => ({...i, amount: Number(i.amount_due)}));
   feeSchedules = schedules.data || [];
-  feePayments = pay.data.map((p, i) => ({
+  feePayments = (pay.data || []).map((p, i) => ({
     id: p.id, receiptNo: p.receipt_no || "Receipt", invoiceId: p.invoice_id || "", term: p.term || "", year: p.academic_year || "",
-    admission: p.students.admission_no,
-    student: p.students.full_name,
+    admission: p.students?.admission_no || "",
+    student: p.students?.full_name || "Student",
     amount: Number(p.amount),
     method: p.method || "",
     reference: p.reference || "",
-    date: p.paid_at.split("T")[0]
+    date: String(p.paid_at || "").split("T")[0]
   }));
 
-  attendanceRecords = att.data.map(r => ({
-    admission: r.students.admission_no,
-    student: r.students.full_name,
+  attendanceRecords = (att.data || []).map(r => ({
+    admission: r.students?.admission_no || "",
+    student: r.students?.full_name || "Student",
     status: cap(r.status),
     date: r.attendance_date,
     studentId: r.students?.id || "",
@@ -342,7 +342,7 @@ async function loadSchoolData(role) {
     className: r.students?.classes?.name || "Unassigned"
   }));
 
-  teachers = tch.data.map(t => ({id:t.id,name:t.full_name,subject:""}));
+  teachers = (tch.data || []).map(t => ({id:t.id,name:t.full_name,subject:""}));
   await loadResultEntryWindows();
   meritSourceStudents=students.slice();
   meritSourceResults=results.slice();
@@ -1914,7 +1914,7 @@ function renderResultsPage() {
       const kcpe=await sb.from("students").update({kcpe_score:null,kcpe_is_test_data:false}).eq("kcpe_is_test_data",true).select("id");
       if(kcpe.error){alert("Exam test data was cleared, but temporary KCPE scores could not be cleared: "+kcpe.error.message);clearButton.disabled=false;clearButton.textContent="Clear all test data";return;}
       alert("Deleted "+(resultsDeleted||[]).length+" test result(s), "+(registrations.data||[]).length+" test subject registration(s), "+(windows.data||[]).length+" test entry window(s), and "+(kcpe.data||[]).length+" temporary KCPE score(s). Genuine records were not touched.");
-      window.location.reload();
+      setTimeout(() => window.location.reload(), 2500);
     });
   }
   const value = id => document.getElementById(id)?.value || "";

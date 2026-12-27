@@ -1,4 +1,4 @@
-const CACHE_NAME = "smartschool-shell-v3-kirimunge-crest";
+const CACHE_NAME = "smartschool-shell-v4-panels";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -6,6 +6,10 @@ const APP_SHELL = [
   "/config.js",
   "/app.js",
   "/admin-forms.js",
+  "/student-panel-upgrade.js",
+  "/student-panel-upgrade.css",
+  "/panels-upgrade.js",
+  "/panels-upgrade.css",
   "/assistant.js",
   "/pwa.js",
   "/manifest.webmanifest",
