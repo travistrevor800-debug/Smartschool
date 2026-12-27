@@ -81,7 +81,11 @@
     const average=ownResults.length ? ownResults.reduce((n,r)=>n+Number(r.marks||0),0)/ownResults.length : null;
     const present=ownAttendance.filter(r=>String(r.status).toLowerCase()==="present").length;
     const attendanceRate=ownAttendance.length ? Math.round(present/ownAttendance.length*100) : null;
-    const pending=(assignments||[]).length;
+    const todayStart=new Date();todayStart.setHours(0,0,0,0);
+    const dueItems=(assignments||[]).map(a=>({a,d:a.dueDate?new Date(a.dueDate+"T00:00:00"):null})).filter(x=>!x.d||x.d>=todayStart).sort((x,y)=>(x.d||1e15)-(y.d||1e15));
+    const pending=dueItems.length;
+    const nextLesson=(lessons||[]).filter(l=>l.scheduledAt&&new Date(l.scheduledAt)>=new Date()).sort((x,y)=>new Date(x.scheduledAt)-new Date(y.scheduledAt))[0];
+    const when=d=>{const k=Math.round((d-todayStart)/86400000);return k===0?"Due today":k===1?"Due tomorrow":"Due in "+k+" days";};
     const announcementList=(announcements||[]).slice(0,3);
     const balance=ownFees.reduce((n,f)=>n+Math.max(0,Number(f.total||0)-Number(f.paid||0)),0);
     host.innerHTML=`
@@ -94,9 +98,13 @@
       <div class="student-stat-grid">
         <article><small>My average</small><strong>${average===null?"—":average.toFixed(1)+"%"}</strong><span>Across recorded results</span></article>
         <article><small>Attendance</small><strong>${attendanceRate===null?"—":attendanceRate+"%"}</strong><span>Based on marked days</span></article>
-        <article><small>Assignments</small><strong>${pending}</strong><span>Available to view</span></article>
+        <article><small>Assignments</small><strong>${pending}</strong><span>Still open</span></article>
         <article><small>Fee balance</small><strong>${balance.toLocaleString("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:0})}</strong><span>Private student account</span></article>
       </div>
+      <section class="student-section">
+        <div class="student-section-heading"><div><h3>Up next</h3><p>Your nearest deadlines and lesson.</p></div><button class="student-link" data-student-go="assignments">All work</button></div>
+        <div class="student-announcement-list">${(nextLesson?'<article><b>▶ '+esc(nextLesson.title)+'</b><p>'+esc(nextLesson.subject)+' lesson</p><small>'+esc(new Date(nextLesson.scheduledAt).toLocaleString("en-KE",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))+'</small></article>':'')+dueItems.slice(0,3).map(x=>'<article><b>✎ '+esc(x.a.title)+'</b><p>'+esc(x.a.subject||"Assignment")+'</p><small>'+(x.d?when(x.d):"No due date")+'</small></article>').join("")||'<p class="student-empty">Nothing due. Enjoy the break!</p>'}</div>
+      </section>
       <section class="student-section">
         <div class="student-section-heading"><div><h3>Continue learning</h3><p>Pick up where you left off.</p></div></div>
         <div class="student-action-grid">
