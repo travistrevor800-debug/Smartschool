@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smartschool Demo</title>
+<style>
+:root{--n:#14284b;--g:#c8962e;--bg:#f2f4f8;--l:#dde2ea;--m:#5d6b7c}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:#18222f}
+header{background:var(--n);color:#fff;padding:32px 16px;text-align:center}h1{margin:0;font-size:1.8rem}
+main{max-width:640px;margin:auto;padding:16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}button,.btn{font:inherit;border:1px solid var(--l);background:#fff;border-radius:8px;padding:10px 14px;cursor:pointer}
+button.on{background:var(--n);color:#fff}.btn{background:var(--g);border:0;color:#111;font-weight:700;width:100%}
+.card{background:#fff;border:1px solid var(--l);border-radius:10px;padding:14px;margin:12px 0}
+.row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--l);padding:8px 0}
+.row span:last-child{font-weight:600;text-align:right}small{color:var(--m)}
+input{width:100%;font:inherit;padding:10px;margin:0 0 8px;border:1px solid var(--l);border-radius:8px}
+</style></head><body>
+<header><h1>Smartschool</h1><p>Fees, attendance, exams and report cards in one place, on any phone.</p></header>
+<main>
+<h2>Try it: pick a role</h2><div class="tabs" id="tabs"></div>
+<div class="card" id="screen" aria-live="polite"></div>
+<button id="tour">▶ Play the tour</button>
+<p><small>Sample screens for a made-up school, Demo Hills Academy. No real student data.</small></p>
+<h2>Request a live demo</h2>
+<form class="card" id="f">
+<input name="school" placeholder="School name" required>
+<input name="person" placeholder="Your name and role" required>
+<input name="phone" type="tel" placeholder="Phone number" required>
+<button class="btn">Send request</button><p id="out"><small></small></p>
+</form></main>
+<script>
+// Put your WhatsApp number here, digits only, e.g. 2547XXXXXXXX
+const WHATSAPP="";
+const R={
+"Admin":[["Students enrolled","412"],["Fees collected this term","KES 3.1M"],["Outstanding balances","KES 640,000"],["Payments","Record M-Pesa, bank or cash and print receipts"]],
+"Teacher":[["Form 2 East attendance","38 of 40 present"],["Assignment: Algebra","31 submitted"],["Online exams","Set and supervise"],["Results","Enter marks for your subject"]],
+"Parent":[["Child","A. Sample, Form 2"],["Fee balance","KES 8,500"],["Report card","Term 3 ready to print"],["Announcements","Opening day notice"]],
+"Student":[["Attendance","94%"],["Assignments due","2"],["Next exam","Biology"],["Live lessons","Join online"]]};
+const names=Object.keys(R),$=id=>document.getElementById(id);let timer;
+function show(n){$("screen").innerHTML="<h3>"+n+" view</h3>"+R[n].map(r=>'<div class="row"><span>'+r[0]+"</span><span>"+r[1]+"</span></div>").join("");
+[...$("tabs").children].forEach(b=>b.classList.toggle("on",b.textContent===n))}
+names.forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{clearInterval(timer);show(n)};$("tabs").append(b)});
+$("tour").onclick=()=>{clearInterval(timer);let i=0;show(names[0]);timer=setInterval(()=>{if(++i>=names.length)return clearInterval(timer);show(names[i])},3000)};
+$("f").onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
+const t="Hello, we would like a Smartschool demo.\nSchool: "+d.get("school")+"\nContact: "+d.get("person")+"\nPhone: "+d.get("phone");
+if(WHATSAPP)location.href="https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(t);
+else $("out").textContent="Please send these details to the person who shared this demo:\n"+t};
+show(names[0]);
+</script></body></html>
