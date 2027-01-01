@@ -67,11 +67,16 @@ for (const [vpName, viewport] of Object.entries(viewports)) {
     }
     if (p.name === "admin" && vpName === "desktop") {
       await page.evaluate(() => window.showPage("results")); await page.waitForSelector("#knecGenerator", { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      log(await page.locator(".rtabs-bar button").count() === 5, "admin: results page has 5 tabs");
+      await page.click('[data-rtab-go="tools"]');
       log(await page.locator("#knecGenerator").count() === 1, "admin: KNEC generator panel present");
       await page.click("#knecPreview"); await page.waitForTimeout(300);
       const prev = await page.locator("#knecOut").innerText();
       log(/test marks for\s+\d+\s+students/.test(prev) && /no registered subjects/.test(prev), "admin: generator preview counts students and flags unregistered ones");
       await page.screenshot({ path: path.join(out, "admin-desktop-generator.png"), fullPage: true });
+      for (const k of ["report", "merit", "subjects", "enter"]) { await page.click(`[data-rtab-go="${k}"]`); await page.waitForTimeout(150); await page.screenshot({ path: path.join(out, `admin-desktop-results-${k}.png`) }); }
+      await page.click('[data-rtab-go="tools"]'); await page.click("#knecPreview");
       acceptNext = true;
       await page.click("#knecRun"); await page.waitForTimeout(800);
       const writes = await page.evaluate(() => window.__mockWrites.filter(w => w[1] === "results" && w[0] === "upsert").flatMap(w => w[2]));
