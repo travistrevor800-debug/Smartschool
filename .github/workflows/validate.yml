@@ -14,7 +14,7 @@ jobs:
           node-version: 22
       - name: Check browser JavaScript syntax
         run: |
-          for f in app.js admin-forms.js student-panel-upgrade.js panels-upgrade.js exam-proctor.js lesson-live.js assistant.js pwa.js service-worker.js tests/mock-supabase.js; do node --check "$f"; done
+          for f in app.js admin-forms.js student-panel-upgrade.js panels-upgrade.js engines-upgrade.js exam-proctor.js lesson-live.js assistant.js pwa.js service-worker.js tests/mock-supabase.js; do node --check "$f"; done
           node --check --input-type=module < tests/panels.mjs
   edge-functions:
     runs-on: ubuntu-latest

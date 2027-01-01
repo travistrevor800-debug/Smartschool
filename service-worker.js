@@ -1,4 +1,4 @@
-const CACHE_NAME = "smartschool-shell-v4-panels";
+const CACHE_NAME = "smartschool-shell-v5-engines";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "/student-panel-upgrade.css",
   "/panels-upgrade.js",
   "/panels-upgrade.css",
+  "/engines-upgrade.js",
   "/assistant.js",
   "/pwa.js",
   "/manifest.webmanifest",

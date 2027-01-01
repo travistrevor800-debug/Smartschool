@@ -41,7 +41,8 @@ for (const [vpName, viewport] of Object.entries(viewports)) {
     const errors = [], dialogs = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
-    page.on("dialog", d => { dialogs.push(d.message()); d.dismiss(); });
+    let acceptNext = false;
+    page.on("dialog", d => { if (acceptNext) { acceptNext = false; return d.accept(); } dialogs.push(d.message()); d.dismiss(); });
     await page.addInitScript(`window.__MOCK_ROLE=${JSON.stringify(p.role)};window.__MOCK_DEVELOPER=${!!p.dev};`);
     await page.route("**/*", route => {
       const u = route.request().url();
@@ -63,6 +64,22 @@ for (const [vpName, viewport] of Object.entries(viewports)) {
       const len = await page.evaluate(() => document.getElementById("contentPage").innerText.trim().length);
       if (len < 20) log(false, `${tag}: page ${pg} rendered empty`);
       if (["students", "results", "fees", "classes", "lessons", "assignments"].includes(pg)) await page.screenshot({ path: path.join(out, `${p.name}-${vpName}-${pg}.png`), fullPage: true });
+    }
+    if (p.name === "admin" && vpName === "desktop") {
+      await page.evaluate(() => window.showPage("results")); await page.waitForSelector("#knecGenerator", { timeout: 5000 }).catch(() => {});
+      log(await page.locator("#knecGenerator").count() === 1, "admin: KNEC generator panel present");
+      await page.click("#knecPreview"); await page.waitForTimeout(300);
+      const prev = await page.locator("#knecOut").innerText();
+      log(/test marks for\s+\d+\s+students/.test(prev) && /no registered subjects/.test(prev), "admin: generator preview counts students and flags unregistered ones");
+      await page.screenshot({ path: path.join(out, "admin-desktop-generator.png"), fullPage: true });
+      acceptNext = true;
+      await page.click("#knecRun"); await page.waitForTimeout(800);
+      const writes = await page.evaluate(() => window.__mockWrites.filter(w => w[1] === "results" && w[0] === "upsert").flatMap(w => w[2]));
+      log(writes.length > 0 && writes.every(r => r.is_test_data === true && r.score >= 0 && r.score <= 100), `admin: generator wrote ${writes.length} rows, all flagged test data and within 0-100`);
+      await page.evaluate(() => window.showPage("examinations")); await page.waitForSelector("[data-pro-exam-results]", { timeout: 5000 }).catch(() => {});
+      log(await page.locator("[data-pro-exam-results]").count() >= 1, "admin: exam 'Send scores to results' button present");
+      await page.evaluate(() => window.showPage("lessons")); await page.waitForSelector("#proLessonTools", { timeout: 5000 }).catch(() => {});
+      log(await page.locator("#proLessonTools").count() === 1, "admin: lessons search/filter present");
     }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (vpName === "mobile" && overflow > 4) log(false, `${tag}: horizontal overflow ${overflow}px`);
