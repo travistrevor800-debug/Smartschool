@@ -52,14 +52,16 @@
     profiles: [{ id: "t-class", full_name: "Mr. Class Teacher", role: "class_teacher" }, { id: "t-teach", full_name: "Ms. Subject Teacher", role: "teacher" }, { id: "t-other", full_name: "Mr. Other", role: "class_teacher" }],
     lessons: [{ id: "l1", class_id: "c1", subject_id: "s1", title: "Quadratic equations", video_url: "", scheduled_at: iso(1, 10), duration_minutes: 40, classes: { name: "Form 3 East" }, subjects: { name: "Mathematics" } }],
     revision_materials: [],
-    assessments: [{ id: "x1", class_id: "c1", subject_id: "s1", title: "Maths challenge", kind: "contest", starts_at: iso(3), duration_minutes: 45, is_published: true, classes: { name: "Form 3 East" }, subjects: { name: "Mathematics" } }],
+    questions: [{ assessment_id: "e1", marks: 2 }, { assessment_id: "e1", marks: 3 }],
+    attempts: [{ id: "at1", assessment_id: "e1", student_id: "st1", score: 4, submitted_at: iso(-1) }, { id: "at2", assessment_id: "e1", student_id: "st2", score: 5, submitted_at: iso(-1) }],
+    assessments: [{ id: "e1", class_id: "c1", subject_id: "s1", title: "Term exam", kind: "exam", starts_at: iso(-5), duration_minutes: 60, is_published: true, proctoring_enabled: false, classes: { name: "Form 3 East" }, subjects: { name: "Mathematics" } },{ id: "x1", class_id: "c1", subject_id: "s1", title: "Maths challenge", kind: "contest", starts_at: iso(3), duration_minutes: 45, is_published: true, classes: { name: "Form 3 East" }, subjects: { name: "Mathematics" } }],
     student_documents: [], report_card_comments: [],
     teacher_assignments: [
       { id: "ta1", teacher_id: "t-class", class_id: "c1", subject_id: "s1", classes: { id: "c1", name: "Form 3 East" }, subjects: { id: "s1", name: "Mathematics" } },
       { id: "ta2", teacher_id: "t-teach", class_id: "c1", subject_id: "s2", classes: { id: "c1", name: "Form 3 East" }, subjects: { id: "s2", name: "English" } },
       { id: "ta3", teacher_id: "t-teach", class_id: "c2", subject_id: "s3", classes: { id: "c2", name: "Form 4 West" }, subjects: { id: "s3", name: "Biology" } }
     ],
-    student_subjects: stu.flatMap(s => subjects.map(x => ({ student_id: s.id, subject_id: x.id, is_test_data: false }))),
+    student_subjects: stu.filter(s => s.id !== "st5").flatMap(s => subjects.map(x => ({ student_id: s.id, subject_id: x.id, is_test_data: false }))),
     result_entry_windows: [{ id: "w1", class_id: "c1", subject_id: "s1", term: "Term 3", academic_year: "2026", assessment_type: "exam", opens_at: iso(-2), closes_at: iso(4) }]
   };
 
